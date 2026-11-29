@@ -1731,3 +1731,57 @@ func TestRoundMatchRateDisplay(t *testing.T) {
 		t.Errorf("RoundMatchRateDisplay(98.046875)=%v, want 98.05", got)
 	}
 }
+
+// TestRelativeCoords pins the shared relative-coordinate rule that
+// getFigmaRelativeCoords and getWebRelativeCoords delegate to (Issue #843):
+// no parent → absolute coordinates, zero-size parent → absolute coordinates,
+// otherwise relative ratios (0–1). It also pins that the Figma and Web wrappers
+// return the same result for the same numbers, which is the coordinate-space
+// symmetry the layout_tree comparison relies on.
+func TestRelativeCoords(t *testing.T) {
+	cases := []struct {
+		name                           string
+		nx, ny, nw, nh, px, py, pw, ph float64
+		hasParent                      bool
+		wantX, wantY, wantW, wantH     float64
+		wantAbsolute                   bool
+	}{
+		{"no_parent", 10, 20, 30, 40, 0, 0, 0, 0, false, 10, 20, 30, 40, true},
+		{"zero_width_parent", 10, 20, 30, 40, 5, 5, 0, 100, true, 10, 20, 30, 40, true},
+		{"zero_height_parent", 10, 20, 30, 40, 5, 5, 100, 0, true, 10, 20, 30, 40, true},
+		{"relative", 150, 250, 80, 160, 100, 200, 200, 400, true, 0.25, 0.125, 0.4, 0.4, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			x, y, w, h, absolute := relativeCoords(c.nx, c.ny, c.nw, c.nh, c.px, c.py, c.pw, c.ph, c.hasParent)
+			if x != c.wantX || y != c.wantY || w != c.wantW || h != c.wantH || absolute != c.wantAbsolute {
+				t.Errorf("relativeCoords() = (%v,%v,%v,%v,%v), want (%v,%v,%v,%v,%v)",
+					x, y, w, h, absolute, c.wantX, c.wantY, c.wantW, c.wantH, c.wantAbsolute)
+			}
+		})
+	}
+}
+
+// TestRelativeCoords_FigmaWebSymmetric verifies that the Figma and Web wrappers
+// produce identical results for identical numbers, so a rule change cannot land
+// on one side only (Issue #843).
+func TestRelativeCoords_FigmaWebSymmetric(t *testing.T) {
+	fn := FigmaNode{X: 150, Y: 250, W: 80, H: 160, Parent: "p"}
+	parentF := FigmaNode{ID: "p", X: 100, Y: 200, W: 200, H: 400}
+	wn := WebNode{X: 150, Y: 250, W: 80, H: 160, Parent: "p"}
+	parentW := WebNode{Selector: "p", X: 100, Y: 200, W: 200, H: 400}
+
+	fx, fy, fw, fh, fAbs := getFigmaRelativeCoords(fn, &parentF)
+	wx, wy, ww, wh, wAbs := getWebRelativeCoords(wn, &parentW)
+	if fx != wx || fy != wy || fw != ww || fh != wh || fAbs != wAbs {
+		t.Errorf("with parent: Figma=(%v,%v,%v,%v,%v) Web=(%v,%v,%v,%v,%v)",
+			fx, fy, fw, fh, fAbs, wx, wy, ww, wh, wAbs)
+	}
+
+	fx, fy, fw, fh, fAbs = getFigmaRelativeCoords(fn, nil)
+	wx, wy, ww, wh, wAbs = getWebRelativeCoords(wn, nil)
+	if fx != wx || fy != wy || fw != ww || fh != wh || fAbs != wAbs {
+		t.Errorf("without parent: Figma=(%v,%v,%v,%v,%v) Web=(%v,%v,%v,%v,%v)",
+			fx, fy, fw, fh, fAbs, wx, wy, ww, wh, wAbs)
+	}
+}
