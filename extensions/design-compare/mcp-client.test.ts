@@ -282,6 +282,34 @@ test("resolves layout_tree when figma_layout/web_layout are native JSON arrays",
   assert.match(text, /"match_rate": "100.00%"/);
 });
 
+// Pi schema declares ignore_nodes / ignore_region as string or string[]; the
+// array form must reach the server unescaped and actually take effect (without
+// it the first case is a mismatch and the second masks nothing).
+test("accepts a native string array for ignore_nodes", async () => {
+  const out = await compare({
+    mode: "layout_tree",
+    figma_layout: figmaLayout,
+    web_layout: shiftedWebLayout,
+    ignore_nodes: ["hero"],
+  });
+  assert.equal(out.status, "success");
+  assert.equal(out.match_rate, "100.00%");
+  assert.equal(out.ignored_count, 2);
+  assert.deepEqual(out.ignored_nodes, ["figma:1", "web:.hero"]);
+});
+
+test("accepts a native string array for ignore_region", async () => {
+  const out = await compare({
+    mode: "strict",
+    image_path_a: redA,
+    image_path_b: blue,
+    ignore_region: ["0,0,64,64"],
+  });
+  assert.equal(out.status, "success");
+  assert.equal(out.ignored_regions, 1);
+  assert.equal(out.diff_pixels, 0);
+});
+
 test("reports a mismatch instead of silently passing", async () => {
   const result = await callCompareDesign({
     binaryPath: realBinary,
