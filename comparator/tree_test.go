@@ -1408,6 +1408,101 @@ func TestLayoutTree_TypeMismatchIncludesElementIndex(t *testing.T) {
 	})
 }
 
+// TestLayoutTree_ShapeMismatchGuidesArrayFormat verifies that a payload whose
+// JSON shape is wrong (not an array, or an element that is not an object) is
+// reported with an array/object hint and without a Go type name such as
+// []json.RawMessage or comparator.FigmaNode, so an MCP client agent can retry
+// by itself (Issue #835).
+func TestLayoutTree_ShapeMismatchGuidesArrayFormat(t *testing.T) {
+	const tolerance = 0.15
+	const passRate = 98.0
+
+	validFigma := `[{"id":"1","name":"A","x":0,"y":0,"w":100,"h":100}]`
+	validWeb := `[{"selector":"A","x":0,"y":0,"w":100,"h":100}]`
+
+	cases := []struct {
+		name       string
+		figma      string
+		web        string
+		wantSubstr []string
+	}{
+		{
+			name:  "figma_payload_not_array",
+			figma: `123`,
+			web:   validWeb,
+			wantSubstr: []string{
+				"figma_layout must be a JSON array of node objects",
+				"pass the nodes as an array, e.g. [{\"id\"",
+			},
+		},
+		{
+			name:  "web_payload_not_array",
+			figma: validFigma,
+			web:   `"abc"`,
+			wantSubstr: []string{
+				"web_layout must be a JSON array of node objects",
+				"pass the nodes as an array, e.g. [{\"selector\"",
+			},
+		},
+		{
+			name:  "figma_element_not_object",
+			figma: `[{"id":"1","name":"A","x":0,"y":0,"w":100,"h":100},42]`,
+			web:   validWeb,
+			wantSubstr: []string{
+				"failed to parse Figma layout JSON at element 1",
+				"figma_layout element at index 1 must be a JSON object",
+			},
+		},
+		{
+			name:  "web_element_not_object",
+			figma: validFigma,
+			web:   `[1]`,
+			wantSubstr: []string{
+				"failed to parse Web layout JSON at element 0",
+				"web_layout element at index 0 must be a JSON object",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := CompareLayoutTrees(tc.figma, tc.web, tolerance, passRate, nil, false, nil)
+			if err == nil {
+				t.Fatal("expected a shape error")
+			}
+			got := err.Error()
+			for _, want := range tc.wantSubstr {
+				if !strings.Contains(got, want) {
+					t.Errorf("error %q should contain %q", got, want)
+				}
+			}
+			for _, internal := range []string{"cannot unmarshal", "comparator.", "[]json.RawMessage"} {
+				if strings.Contains(got, internal) {
+					t.Errorf("error %q should not expose %q", got, internal)
+				}
+			}
+		})
+	}
+
+	// 要素内フィールドの型誤りは誤り箇所が具体的に分かるため置き換えない
+	// （形状エラーではなくキー値の誤り）。
+	t.Run("field_type_mismatch_kept", func(t *testing.T) {
+		_, err := CompareLayoutTrees(
+			`[{"id":"1","name":"A","x":0,"y":0,"w":"100","h":100}]`,
+			validWeb, tolerance, passRate, nil, false, nil)
+		if err == nil {
+			t.Fatal("expected a field type error")
+		}
+		got := err.Error()
+		if !strings.Contains(got, "failed to parse Figma layout JSON at element 0") || !strings.Contains(got, "FigmaNode.w") {
+			t.Errorf("error %q should keep the field-level detail", got)
+		}
+		if strings.Contains(got, "must be a JSON array of node objects") {
+			t.Errorf("field-level error %q must not be reported as a shape error", got)
+		}
+	})
+}
+
 // TestLayoutTree_UTF8BOMStripped verifies that a leading UTF-8 BOM (U+FEFF)
 // on either JSON input is stripped before Unmarshal, so BOM-prefixed payloads
 // parse the same as BOM-less ones. Editors and tools such as PowerShell often

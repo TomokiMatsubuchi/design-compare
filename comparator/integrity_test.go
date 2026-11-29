@@ -988,6 +988,54 @@ func TestLayoutIntegrity_UTF8BOMStripped(t *testing.T) {
 	})
 }
 
+// TestLayoutIntegrity_ShapeMismatchGuidesArrayFormat verifies that layout_integrity
+// reports a wrong JSON shape with an array/object hint instead of a Go type name
+// such as []comparator.WebNode (Issue #835).
+func TestLayoutIntegrity_ShapeMismatchGuidesArrayFormat(t *testing.T) {
+	cases := []struct {
+		name       string
+		webJSON    string
+		wantSubstr []string
+	}{
+		{
+			name:    "payload_not_array",
+			webJSON: `123`,
+			wantSubstr: []string{
+				"web_layout must be a JSON array of node objects",
+				"pass the nodes as an array, e.g. [{\"selector\"",
+			},
+		},
+		{
+			name:    "element_not_object",
+			webJSON: `[{"selector":"#a","x":0,"y":0,"w":10,"h":10},true]`,
+			wantSubstr: []string{
+				"failed to parse Web layout JSON at element 1",
+				"web_layout element at index 1 must be a JSON object",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := CheckLayoutIntegrity(tc.webJSON, 768, 1024, nil, nil)
+			if err == nil {
+				t.Fatal("expected a shape error")
+			}
+			got := err.Error()
+			for _, want := range tc.wantSubstr {
+				if !strings.Contains(got, want) {
+					t.Errorf("error %q should contain %q", got, want)
+				}
+			}
+			for _, internal := range []string{"cannot unmarshal", "comparator.", "[]json.RawMessage", "[]comparator"} {
+				if strings.Contains(got, internal) {
+					t.Errorf("error %q should not expose %q", got, internal)
+				}
+			}
+		})
+	}
+}
+
 // TestLayoutIntegrity_RequiredKeys rejects missing or mistyped geometry keys
 // instead of treating them as w/h=0 and silently skipping (false success).
 func TestLayoutIntegrity_RequiredKeys(t *testing.T) {
