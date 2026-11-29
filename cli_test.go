@@ -221,6 +221,34 @@ func TestParseCLIArgsMapsEveryToolFlag(t *testing.T) {
 	}
 }
 
+// TestCLIExposesEveryToolParam は compare_design が受け付けるパラメータ
+// (modeParamSupport のキー) と CLI フラグ (mcpParamToCLIFlag) の集合が一致することを
+// 検証する。ツール側にだけパラメータを足すと CLI 利用者だけがその値を渡せなくなる
+// (image_a_base64 / image_b_base64 が該当した, Issue #837)。CLI に出さないと
+// 決めたパラメータだけを cliUnsupportedToolParams に理由付きで明示する。
+func TestCLIExposesEveryToolParam(t *testing.T) {
+	// CLI 非対応のままにするツールパラメータ。現在は空 (diff_image_content も
+	// #827 で --diff-image-content を持つ)。
+	cliUnsupportedToolParams := map[string]bool{}
+	for param := range modeParamSupport {
+		flagName, hasFlag := mcpParamToCLIFlag[param]
+		if cliUnsupportedToolParams[param] {
+			if hasFlag {
+				t.Errorf("%s is listed in cliUnsupportedToolParams but has %s in mcpParamToCLIFlag", param, flagName)
+			}
+			continue
+		}
+		if !hasFlag {
+			t.Errorf("tool param %s has no CLI flag; add one in parseCLIArgs or list it in cliUnsupportedToolParams", param)
+		}
+	}
+	for param, flagName := range mcpParamToCLIFlag {
+		if _, ok := modeParamSupport[param]; !ok {
+			t.Errorf("mcpParamToCLIFlag maps %s to %s but compare_design has no such param", param, flagName)
+		}
+	}
+}
+
 func TestParseCLIArgsMapsViewportAndLayoutFlags(t *testing.T) {
 	var stderr bytes.Buffer
 	got, _, err := parseCLIArgs([]string{
