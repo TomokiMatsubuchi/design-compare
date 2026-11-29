@@ -1992,7 +1992,7 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			t.Fatal("expected IsError when figma_layout is a number")
 		}
 		gotBad := resBadType.Content[0].(mcp.TextContent).Text
-		if !strings.Contains(gotBad, "figma_layout must be a JSON-encoded string or a JSON array/object") {
+		if !strings.Contains(gotBad, "figma_layout must be a JSON-encoded string or a JSON array") {
 			t.Errorf("got %q", gotBad)
 		}
 
@@ -2123,6 +2123,59 @@ func TestVRTUnifiedCompare(t *testing.T) {
 				}
 				if strings.Contains(got, "[]json.RawMessage") {
 					t.Errorf("error should not expose Go internal type name: %q", got)
+				}
+			})
+		}
+	})
+
+	// =================================================================
+	// 2.12f. layout_tree モード: 形状エラーは内部型名を出さず配列形式を案内する
+	// =================================================================
+	// 配列でない文字列や要素が object でない配列は、ツール実行エラーとして
+	// そのままクライアントに返る。Go の内部型名（[]json.RawMessage /
+	// comparator.FigmaNode）ではなく、配列形式に直せる文面を返す。
+	t.Run("LayoutTree_ShapeErrorsGuideArrayFormat", func(t *testing.T) {
+		figmaOK := `[{"id":"1","name":"c","x":0,"y":0,"w":10,"h":10}]`
+		webOK := `[{"selector":"#c","x":0,"y":0,"w":10,"h":10}]`
+
+		cases := []struct {
+			name string
+			args map[string]any
+			want []string
+		}{
+			{
+				name: "figma_string_payload_not_array",
+				args: map[string]any{"mode": "layout_tree", "figma_layout": `123`, "web_layout": webOK},
+				want: []string{"figma_layout must be a JSON array of node objects", `[{"id"`},
+			},
+			{
+				name: "web_element_not_object",
+				args: map[string]any{"mode": "layout_tree", "figma_layout": figmaOK, "web_layout": `[1]`},
+				want: []string{"web_layout element at index 0 must be a JSON object"},
+			},
+		}
+
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				res, err := compareDesignHandler(context.Background(), mcp.CallToolRequest{
+					Params: mcp.CallToolParams{Arguments: c.args},
+				})
+				if err != nil {
+					t.Fatalf("handler failed: %v", err)
+				}
+				if !res.IsError {
+					t.Fatal("expected IsError for wrong layout JSON shape")
+				}
+				got := res.Content[0].(mcp.TextContent).Text
+				for _, want := range c.want {
+					if !strings.Contains(got, want) {
+						t.Errorf("got %q, want substring %q", got, want)
+					}
+				}
+				for _, internal := range []string{"cannot unmarshal", "comparator.", "[]json.RawMessage"} {
+					if strings.Contains(got, internal) {
+						t.Errorf("error should not expose %q: %q", internal, got)
+					}
 				}
 			})
 		}
@@ -2720,7 +2773,7 @@ func TestVRTUnifiedCompare(t *testing.T) {
 				t.Fatal("expected IsError when web_layout is a number")
 			}
 			gotBad := resBadType.Content[0].(mcp.TextContent).Text
-			if !strings.Contains(gotBad, "web_layout must be a JSON-encoded string or a JSON array/object") {
+			if !strings.Contains(gotBad, "web_layout must be a JSON-encoded string or a JSON array") {
 				t.Errorf("got %q", gotBad)
 			}
 		})

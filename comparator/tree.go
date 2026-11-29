@@ -3,6 +3,7 @@ package comparator
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -581,7 +582,7 @@ func parseFigmaLayoutNodes(figmaJSON string) ([]FigmaNode, error) {
 	}
 	var raws []json.RawMessage
 	if err := json.Unmarshal([]byte(figmaJSON), &raws); err != nil {
-		return nil, fmt.Errorf("failed to parse Figma layout JSON: %w", err)
+		return nil, fmt.Errorf("failed to parse Figma layout JSON: %w", rewriteLayoutShapeError("figma_layout", -1, err))
 	}
 	nodes := make([]FigmaNode, len(raws))
 	for i, raw := range raws {
@@ -589,7 +590,7 @@ func parseFigmaLayoutNodes(figmaJSON string) ([]FigmaNode, error) {
 			return nil, fmt.Errorf("failed to parse Figma layout JSON: element at index %d is null", i)
 		}
 		if err := json.Unmarshal(raw, &nodes[i]); err != nil {
-			return nil, fmt.Errorf("failed to parse Figma layout JSON at element %d: %w", i, err)
+			return nil, fmt.Errorf("failed to parse Figma layout JSON at element %d: %w", i, rewriteLayoutShapeError("figma_layout", i, err))
 		}
 		if err := validateRequiredLayoutKeys(raw, "Figma", i, requiredFigmaLayoutKeys); err != nil {
 			return nil, err
@@ -612,7 +613,7 @@ func parseWebLayoutNodes(webJSON string) ([]WebNode, error) {
 	}
 	var raws []json.RawMessage
 	if err := json.Unmarshal([]byte(webJSON), &raws); err != nil {
-		return nil, fmt.Errorf("failed to parse Web layout JSON: %w", err)
+		return nil, fmt.Errorf("failed to parse Web layout JSON: %w", rewriteLayoutShapeError("web_layout", -1, err))
 	}
 	nodes := make([]WebNode, len(raws))
 	for i, raw := range raws {
@@ -620,7 +621,7 @@ func parseWebLayoutNodes(webJSON string) ([]WebNode, error) {
 			return nil, fmt.Errorf("failed to parse Web layout JSON: element at index %d is null", i)
 		}
 		if err := json.Unmarshal(raw, &nodes[i]); err != nil {
-			return nil, fmt.Errorf("failed to parse Web layout JSON at element %d: %w", i, err)
+			return nil, fmt.Errorf("failed to parse Web layout JSON at element %d: %w", i, rewriteLayoutShapeError("web_layout", i, err))
 		}
 		if err := validateRequiredLayoutKeys(raw, "Web", i, requiredWebLayoutKeys); err != nil {
 			return nil, err
@@ -655,7 +656,42 @@ func isJSONNull(raw json.RawMessage) bool {
 // JSONArrayRequiredError は layout JSON に単一オブジェクトを渡されたときの
 // 利用者向けエラーを返す。配列で渡し直せることが伝わるよう文面を 1 か所に集約する。
 func JSONArrayRequiredError(key string) error {
-	return fmt.Errorf("%s must be a JSON array of node objects (a JSON object is not supported); pass the nodes as an array", key)
+	return fmt.Errorf("%s must be a JSON array of node objects (a JSON object is not supported); pass the nodes as an array, e.g. %s",
+		key, "["+layoutNodeExampleJSON(key)+"]")
+}
+
+// rewriteLayoutShapeError は layout JSON のデコードで出た型不一致
+// (*json.UnmarshalTypeError) のメッセージを、ノード object の配列で渡し直せる
+// 文面に置き換える。err はそのまま返すので、構文エラー等は現行どおりになる。
+//
+// 置き換えるのは「配列全体」と「配列要素そのもの」の型不一致だけ。要素内の
+// フィールド型（例: w に文字列）は誤り箇所が具体的に分かるため元のメッセージを保つ
+// （typeErr.Field が非空ならフィールド型の誤り）。
+// index < 0 は配列全体、0 以上はその要素 index を指す。
+//
+// Go 内部型名（[]json.RawMessage / comparator.FigmaNode 等）は MCP クライアントの
+// エージェントが読み取っても自己修復に使えないため出さない（Issue #835）。
+func rewriteLayoutShapeError(key string, index int, err error) error {
+	var typeErr *json.UnmarshalTypeError
+	if !errors.As(err, &typeErr) || typeErr.Field != "" {
+		return err
+	}
+	if index >= 0 {
+		return fmt.Errorf("%s element at index %d must be a JSON object (a JSON %s is not supported); pass node objects such as %s",
+			key, index, typeErr.Value, layoutNodeExampleJSON(key))
+	}
+	return fmt.Errorf("%s must be a JSON array of node objects (a JSON %s is not supported); pass the nodes as an array, e.g. %s",
+		key, typeErr.Value, "["+layoutNodeExampleJSON(key)+"]")
+}
+
+// layoutNodeExampleJSON は key ごとの最小ノード object 例を返す。エラー文面に
+// 1 例だけ添えて、配列形式の作り直し方を伝える。呼び出し元は figma_layout と
+// web_layout だけなので、figma_layout 以外は web_layout の例を返す。
+func layoutNodeExampleJSON(key string) string {
+	if key == "figma_layout" {
+		return `{"id":"1","name":"header","x":0,"y":0,"w":100,"h":50}`
+	}
+	return `{"selector":"#header","x":0,"y":0,"w":100,"h":50}`
 }
 
 // IsJSONObjectPayload は UTF-8 BOM 除去後の JSON がオブジェクトとして

@@ -273,13 +273,13 @@ func inlineLayoutJSON(args map[string]any, key string) (string, error) {
 	case []any:
 		b, err := json.Marshal(v)
 		if err != nil {
-			return "", fmt.Errorf("%s must be a JSON-encoded string or a JSON array/object", key)
+			return "", fmt.Errorf("%s must be a JSON-encoded string or a JSON array", key)
 		}
 		return string(b), nil
 	case map[string]any:
 		return "", comparator.JSONArrayRequiredError(key)
 	default:
-		return "", fmt.Errorf("%s must be a JSON-encoded string or a JSON array/object", key)
+		return "", fmt.Errorf("%s must be a JSON-encoded string or a JSON array", key)
 	}
 }
 
