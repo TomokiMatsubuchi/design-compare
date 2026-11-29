@@ -797,6 +797,61 @@ func TestRunCLIParamHints(t *testing.T) {
 	}
 }
 
+// TestRunCLINonFiniteNumericFlags は --min-match NaN などの非有限の数値フラグが
+// 比較まで届かず終了コード 1 になることを固定する (Issue #839)。NaN は範囲チェックの
+// 比較演算をすべて false にするため、素通りすると全件合格の status: success に化ける。
+// floatArg / intArg の有限値チェックが CLI の float64 経路でも効いていることを見る。
+func TestRunCLINonFiniteNumericFlags(t *testing.T) {
+	tmp := t.TempDir()
+	pathA := saveTempImage(t, tmp, "a.png", generateSolidImage(8, 8, color.White))
+	pathB := saveTempImage(t, tmp, "b.png", generateSolidImage(8, 8, color.White))
+	figma := `[{"id":"1","name":"a","x":0,"y":0,"w":10,"h":10}]`
+	web := `[{"selector":".a","x":0,"y":0,"w":10,"h":10}]`
+
+	cases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{
+			name: "perceptual min-match NaN",
+			args: []string{"--mode", "perceptual", "--image-a", pathA, "--image-b", pathB, "--min-match", "NaN"},
+			want: "argument 'min_match' must be a finite number",
+		},
+		{
+			name: "layout_tree pass-rate NaN",
+			args: []string{"--mode", "layout_tree", "--figma-layout", figma, "--web-layout", web, "--pass-rate", "NaN"},
+			want: "argument 'pass_rate' must be a finite number",
+		},
+		{
+			name: "layout_tree threshold Inf",
+			args: []string{"--mode", "layout_tree", "--figma-layout", figma, "--web-layout", web, "--threshold", "Inf"},
+			want: "argument 'threshold' must be a finite number",
+		},
+		{
+			name: "layout_integrity viewport-width NaN",
+			args: []string{"--mode", "layout_integrity", "--web-layout", web, "--viewport-width", "NaN"},
+			want: "argument 'viewport_width' must be a finite number",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := runCLIWithIO(tc.args, &stdout, &stderr)
+			// exitMismatch でも exitSuccess でもなく、エラーとして止まること。
+			if code != exitError {
+				t.Fatalf("exit=%d, want %d (stderr=%s stdout=%s)", code, exitError, stderr.String(), stdout.String())
+			}
+			if stdout.Len() != 0 {
+				t.Errorf("stdout must stay empty on error, got %s", stdout.String())
+			}
+			if errOut := stderr.String(); !strings.Contains(errOut, tc.want) {
+				t.Errorf("stderr should contain %q, got %q", tc.want, errOut)
+			}
+		})
+	}
+}
+
 func TestWriteCLIParamHints(t *testing.T) {
 	var buf bytes.Buffer
 	writeCLIParamHints(&buf, "no mcp params here")
