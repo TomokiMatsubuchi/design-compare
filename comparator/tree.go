@@ -893,39 +893,44 @@ func collectUnresolvedParentRefs(fNodes []FigmaNode, wNodes []WebNode, figmaByID
 	return refs
 }
 
-// getFigmaRelativeCoords はノードの親要素に対する相対比率 (0〜1) を返す。
-// 親が無い場合、または親の幅・高さが 0 の場合は相対比率を定義できないため、
-// 代わりに絶対座標を返し、absolute=true で呼び出し元に通知する
-// （呼び出し元は比較ペアの両側で座標空間をそろえる責務を負う）。
-func getFigmaRelativeCoords(n FigmaNode, parent *FigmaNode) (x, y, w, h float64, absolute bool) {
-	if parent == nil {
+// relativeCoords はノード (nx, ny, nw, nh) の親 (px, py, pw, ph) に対する
+// 相対比率 (0〜1) を返す。親が無い場合（hasParent=false）、または親の幅・高さが 0 の
+// 場合は相対比率を定義できないため、代わりに絶対座標を返し、absolute=true で
+// 呼び出し元に通知する（呼び出し元は比較ペアの両側で座標空間をそろえる責務を負う）。
+//
+// Figma / Web の両側がこの 1 か所を共有する。規則を片側だけ変えると座標空間の
+// 対称性が壊れて偽不一致・偽一致の原因になるため（Issue #843）。
+func relativeCoords(nx, ny, nw, nh, px, py, pw, ph float64, hasParent bool) (x, y, w, h float64, absolute bool) {
+	if !hasParent {
 		// 親が無い場合は絶対値をそのまま返す (absolute=true)
-		return n.X, n.Y, n.W, n.H, true
+		return nx, ny, nw, nh, true
 	}
-	if parent.W == 0 || parent.H == 0 {
+	if pw == 0 || ph == 0 {
 		// サイズ0の親に対する相対比率は定義できない（0除算相当）。
 		// 従来は (0,0,0,0) を返すため両側が常に一致扱いになり一致率が水増しされていた。
 		// 絶対座標にフォールバックして誤一致を防ぐ。
-		return n.X, n.Y, n.W, n.H, true
+		return nx, ny, nw, nh, true
 	}
 	// 親に対する相対比率（比率を統一することで、レスポンシブなサイズ違いを吸収）
-	return (n.X - parent.X) / parent.W, (n.Y - parent.Y) / parent.H, n.W / parent.W, n.H / parent.H, false
+	return (nx - px) / pw, (ny - py) / ph, nw / pw, nh / ph, false
 }
 
-// getWebRelativeCoords はノードの親要素に対する相対比率 (0〜1) を返す。
-// 親が無い場合、または親の幅・高さが 0 の場合は相対比率を定義できないため、
-// 代わりに絶対座標を返し、absolute=true で呼び出し元に通知する
-// （呼び出し元は比較ペアの両側で座標空間をそろえる責務を負う）。
+// getFigmaRelativeCoords は Figma ノードの親要素に対する相対比率を返す。
+// 規則は relativeCoords に集約している。
+func getFigmaRelativeCoords(n FigmaNode, parent *FigmaNode) (x, y, w, h float64, absolute bool) {
+	if parent == nil {
+		return relativeCoords(n.X, n.Y, n.W, n.H, 0, 0, 0, 0, false)
+	}
+	return relativeCoords(n.X, n.Y, n.W, n.H, parent.X, parent.Y, parent.W, parent.H, true)
+}
+
+// getWebRelativeCoords は Web ノードの親要素に対する相対比率を返す。
+// 規則は relativeCoords に集約している。
 func getWebRelativeCoords(n WebNode, parent *WebNode) (x, y, w, h float64, absolute bool) {
 	if parent == nil {
-		return n.X, n.Y, n.W, n.H, true
+		return relativeCoords(n.X, n.Y, n.W, n.H, 0, 0, 0, 0, false)
 	}
-	if parent.W == 0 || parent.H == 0 {
-		// サイズ0の親に対する相対比率は定義できない（0除算相当）。
-		// 絶対座標にフォールバックして誤一致を防ぐ。
-		return n.X, n.Y, n.W, n.H, true
-	}
-	return (n.X - parent.X) / parent.W, (n.Y - parent.Y) / parent.H, n.W / parent.W, n.H / parent.H, false
+	return relativeCoords(n.X, n.Y, n.W, n.H, parent.X, parent.Y, parent.W, parent.H, true)
 }
 
 func ignoredNodesWerePhrase(n int) string {
