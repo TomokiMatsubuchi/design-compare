@@ -92,6 +92,10 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if portrait.Issues[0].Edge != "right" || portrait.Issues[0].OverflowPx != 132 {
 			t.Errorf("portrait edge/overflow: edge=%q overflow_px=%g, want right/132", portrait.Issues[0].Edge, portrait.Issues[0].OverflowPx)
 		}
+		// Issue #848: 子の右辺 900 が viewport 幅 768 を超えている。
+		if portrait.Issues[0].ChildEdge != 900 || portrait.Issues[0].LimitEdge != 768 {
+			t.Errorf("portrait child_edge/limit_edge: child_edge=%g limit_edge=%g, want 900/768", portrait.Issues[0].ChildEdge, portrait.Issues[0].LimitEdge)
+		}
 		if portrait.Issues[0].ParentSelector != "" {
 			t.Errorf("viewport_overflow_x must omit parent_selector, got %q", portrait.Issues[0].ParentSelector)
 		}
@@ -121,6 +125,14 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 		if res.Issues[0].Edge != "right" || res.Issues[0].OverflowPx != 44 {
 			t.Errorf("edge/overflow: edge=%q overflow_px=%g, want right/44", res.Issues[0].Edge, res.Issues[0].OverflowPx)
+		}
+		if res.Issues[0].ChildEdge != 812 || res.Issues[0].LimitEdge != 768 {
+			t.Errorf("child_edge/limit_edge: child_edge=%g limit_edge=%g, want 812/768", res.Issues[0].ChildEdge, res.Issues[0].LimitEdge)
+		}
+		// 数値フィールドは常に応答 JSON へ載る（omitempty なし）。
+		raw, _ := json.Marshal(res)
+		if !strings.Contains(string(raw), `"child_edge":812`) || !strings.Contains(string(raw), `"limit_edge":768`) {
+			t.Errorf("response JSON should carry child_edge=812 / limit_edge=768, got %s", raw)
 		}
 		wantNode := LayoutIssueNode{X: 0, Y: 10, W: 812, H: 120}
 		if res.Issues[0].Node != wantNode {
@@ -160,6 +172,10 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if res.Issues[0].Edge != "left" || res.Issues[0].OverflowPx != 10 {
 			t.Errorf("edge/overflow: edge=%q overflow_px=%g, want left/10", res.Issues[0].Edge, res.Issues[0].OverflowPx)
 		}
+		// 左は viewport の左端 0 が上限。子の辺は負の座標のまま返す。
+		if res.Issues[0].ChildEdge != -10 || res.Issues[0].LimitEdge != 0 {
+			t.Errorf("child_edge/limit_edge: child_edge=%g limit_edge=%g, want -10/0", res.Issues[0].ChildEdge, res.Issues[0].LimitEdge)
+		}
 	})
 
 	t.Run("tall_page_vertical_scroll_ok", func(t *testing.T) {
@@ -197,6 +213,10 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 				found = true
 				if issue.Edge != "right" || issue.OverflowPx != 100 {
 					t.Errorf("parent_overflow edge/overflow: edge=%q overflow_px=%g, want right/100", issue.Edge, issue.OverflowPx)
+				}
+				// Issue #848: 子の右辺 500 が親の右辺 400 を超えている。
+				if issue.ChildEdge != 500 || issue.LimitEdge != 400 {
+					t.Errorf("parent_overflow child_edge/limit_edge: child_edge=%g limit_edge=%g, want 500/400", issue.ChildEdge, issue.LimitEdge)
 				}
 				if issue.ParentSelector != "#card" {
 					t.Errorf("parent_selector=%q, want #card", issue.ParentSelector)
@@ -260,12 +280,42 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if right.OverflowPx != 50 { // (50+300) - (100+200) = 50
 			t.Errorf("right overflow_px=%g, want 50", right.OverflowPx)
 		}
+		// limit_edge は親の該当辺（左 100 / 右 300）。
+		if left.ChildEdge != 50 || left.LimitEdge != 100 {
+			t.Errorf("left child_edge/limit_edge=%g/%g, want 50/100", left.ChildEdge, left.LimitEdge)
+		}
+		if right.ChildEdge != 350 || right.LimitEdge != 300 {
+			t.Errorf("right child_edge/limit_edge=%g/%g, want 350/300", right.ChildEdge, right.LimitEdge)
+		}
 		if left.ParentSelector != "#card" || right.ParentSelector != "#card" {
 			t.Errorf("parent_selector left=%q right=%q, want #card", left.ParentSelector, right.ParentSelector)
 		}
 		// 報告順は left → right → top → bottom。
 		if parentIssues[0].Edge != "left" || parentIssues[1].Edge != "right" {
 			t.Errorf("edge order=%q,%q, want left,right", parentIssues[0].Edge, parentIssues[1].Edge)
+		}
+	})
+
+	// Issue #848: 上下の親はみ出しでも child_edge / limit_edge は OverflowPx の差と一致する。
+	t.Run("parent_overflow_vertical_edges", func(t *testing.T) {
+		// 親 y=0,h=100 / 子 y=-20,h=140 → 上 20px・下 20px。
+		web := `[{"selector":"#card","x":0,"y":0,"w":400,"h":100},{"selector":"#child","x":10,"y":-20,"w":100,"h":140,"parent":"#card"}]`
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.IssueCount != 2 || len(res.Issues) != 2 {
+			t.Fatalf("issue_count=%d, want 2; issues=%#v", res.IssueCount, res.Issues)
+		}
+		if res.Issues[0].Edge != "top" || res.Issues[1].Edge != "bottom" {
+			t.Fatalf("edges=%q,%q, want top,bottom", res.Issues[0].Edge, res.Issues[1].Edge)
+		}
+		top, bottom := res.Issues[0], res.Issues[1]
+		if top.ChildEdge != -20 || top.LimitEdge != 0 || top.OverflowPx != 20 {
+			t.Errorf("top child_edge/limit_edge/overflow=%g/%g/%g, want -20/0/20", top.ChildEdge, top.LimitEdge, top.OverflowPx)
+		}
+		if bottom.ChildEdge != 120 || bottom.LimitEdge != 100 || bottom.OverflowPx != 20 {
+			t.Errorf("bottom child_edge/limit_edge/overflow=%g/%g/%g, want 120/100/20", bottom.ChildEdge, bottom.LimitEdge, bottom.OverflowPx)
 		}
 	})
 

@@ -41,12 +41,16 @@ type LayoutIssueNode struct {
 // LayoutIssue は検出した 1 件の崩れ。Type は viewport_overflow_x または parent_overflow。
 // Edge / OverflowPx は修正量を文字列パースなしで読めるよう数値で返す（Issue #578）。
 // Node は対象ノードの x/y/w/h（Issue #603）。ParentSelector は parent_overflow のときのみ。
+// ChildEdge / LimitEdge は「どの辺が」「何を超えたか」を座標で返す（Issue #848）。
+// 常に OverflowPx == |ChildEdge - LimitEdge| が成り立つ。
 type LayoutIssue struct {
 	Type           string          `json:"type"`
 	Selector       string          `json:"selector"`
 	Detail         string          `json:"detail"`
 	Edge           string          `json:"edge"`                      // left | right | top | bottom
 	OverflowPx     float64         `json:"overflow_px"`               // はみ出し量（正の px）
+	ChildEdge      float64         `json:"child_edge"`                // はみ出した子（対象ノード）の辺の座標
+	LimitEdge      float64         `json:"limit_edge"`                // 超えた上限: viewport の該当辺（left/top は 0）または親の該当辺
 	Node           LayoutIssueNode `json:"node"`                      // 対象ノードの Bounding Box
 	ParentSelector string          `json:"parent_selector,omitempty"` // parent_overflow のみ
 }
@@ -383,13 +387,13 @@ func viewportOverflowX(wn WebNode, viewportW float64) (LayoutIssue, bool) {
 		detail := fmt.Sprintf("selector %q overflows the left edge of the viewport (x=%.2f, viewport_width=%.0f)", wn.Selector, left, viewportW)
 		return LayoutIssue{
 			Type: "viewport_overflow_x", Selector: wn.Selector, Detail: detail,
-			Edge: "left", OverflowPx: -left, Node: layoutIssueNode(wn),
+			Edge: "left", OverflowPx: -left, ChildEdge: left, LimitEdge: 0, Node: layoutIssueNode(wn),
 		}, true
 	case right > viewportW+layoutSlopPx:
 		detail := fmt.Sprintf("selector %q overflows the right edge of the viewport (right=%.2f, viewport_width=%.0f)", wn.Selector, right, viewportW)
 		return LayoutIssue{
 			Type: "viewport_overflow_x", Selector: wn.Selector, Detail: detail,
-			Edge: "right", OverflowPx: right - viewportW, Node: layoutIssueNode(wn),
+			Edge: "right", OverflowPx: right - viewportW, ChildEdge: right, LimitEdge: viewportW, Node: layoutIssueNode(wn),
 		}, true
 	default:
 		return LayoutIssue{}, false
@@ -438,8 +442,8 @@ func parentOverflow(wn WebNode, bySelector map[string]*WebNode) []LayoutIssue {
 			wn.Selector, parent.Selector, h.side, h.childEdge, h.parentEdge)
 		out = append(out, LayoutIssue{
 			Type: "parent_overflow", Selector: wn.Selector, Detail: detail,
-			Edge: h.side, OverflowPx: h.overflowPx, Node: layoutIssueNode(wn),
-			ParentSelector: parent.Selector,
+			Edge: h.side, OverflowPx: h.overflowPx, ChildEdge: h.childEdge, LimitEdge: h.parentEdge,
+			Node: layoutIssueNode(wn), ParentSelector: parent.Selector,
 		})
 	}
 	return out
