@@ -886,6 +886,42 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 		}
 	})
 
+	t.Run("web_only_zero_warns_web_keys", func(t *testing.T) {
+		// Figma は正常、Web だけ width/height と書いてしまったケース。
+		// 案内するキー名は Web 側（selector）であること。
+		figmaJSON := `[
+			{"id":"1","name":"header","x":0,"y":0,"w":1000,"h":100},
+			{"id":"2","name":"logo","x":10,"y":10,"w":100,"h":80,"parent":"1"}
+		]`
+		webJSON := `[
+			{"selector":"#header","x":0,"y":0,"w":0,"h":0},
+			{"selector":".logo","x":10,"y":10,"w":0,"h":0,"parent":"#header"}
+		]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		wantWeb := `Most nodes have zero width/height; check the Web layout JSON keys are {"selector","x","y","w","h","parent"}`
+		if result.ZeroGeometryWarning != wantWeb {
+			t.Errorf("Expected ZeroGeometryWarning=%q, got %q", wantWeb, result.ZeroGeometryWarning)
+		}
+	})
+
+	t.Run("both_sides_zero_prefers_figma_keys", func(t *testing.T) {
+		// 両側とも過半数ゼロなら Figma 側のキー名を先に案内する。
+		figmaJSON := `[{"id":"1","name":"header","x":0,"y":0,"w":0,"h":0}]`
+		webJSON := `[{"selector":"#header","x":0,"y":0,"w":0,"h":0}]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.ZeroGeometryWarning != wantWarning {
+			t.Errorf("Expected ZeroGeometryWarning=%q, got %q", wantWarning, result.ZeroGeometryWarning)
+		}
+	})
+
 	t.Run("valid_w_h_keys_no_warning", func(t *testing.T) {
 		figmaJSON := `[{"id":"1","name":"header","x":0,"y":0,"w":1000,"h":100}]`
 		webJSON := `[{"selector":"#header","x":0,"y":0,"w":1000,"h":100}]`

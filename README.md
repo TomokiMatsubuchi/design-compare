@@ -178,7 +178,7 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 
 `id` / `name`（Figma）と `selector`（Web）は空文字を拒否します。`x` / `y` / `w` / `h` はキー欠落を拒否します（明示的な `0` は許可）。欠落や空識別子はツール実行エラーになり、メッセージにノードインデックスとフィールド名が含まれます（例: `Figma layout node at index 1 is missing required field 'w'`）。
 
-必須キーは揃っているが Figma または Web のいずれかで過半数のノードが幅・高さともに 0 の場合、`status` は変えず応答に `zero_geometry_warning` を付けます（`unmatched_ignores` と同様の誤用検出）。`layout_integrity` でも Web 側だけで同じ過半数判定を行い、警告に加えて `details` へ `checked_nodes` と入力ノード数の差を 1 行で説明します（全ノードが 0 の既存 `mismatch` はそのまま）。
+必須キーは揃っているが Figma または Web のいずれかで過半数のノードが幅・高さともに 0 の場合、`status` は変えず応答に `zero_geometry_warning` を付けます（`unmatched_ignores` と同様の誤用検出）。警告文はゼロ幾何が過半数だった側のキー名を案内します（Figma 側なら `{"id","name","x","y","w","h","parent"}`、Web 側なら `{"selector","x","y","w","h","parent"}`。両側とも過半数なら Figma 側）。`layout_integrity` でも Web 側だけで同じ過半数判定を行い、警告に加えて `details` へ `checked_nodes` と入力ノード数の差を 1 行で説明します（全ノードが 0 の既存 `mismatch` はそのまま）。
 
 ---
 

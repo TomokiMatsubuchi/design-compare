@@ -89,6 +89,10 @@ type LayoutTreeResult struct {
 
 const zeroGeometryWarningMsg = `Most nodes have zero width/height; check the layout JSON keys are {"id","name","x","y","w","h","parent"}`
 
+// zeroGeometryWarningMsgWeb は Web 側だけが過半数ゼロ幾何のときに返す。キー名は
+// Figma (id/name) と異なるため、修正対象を取り違えないよう別文言にする。
+const zeroGeometryWarningMsgWeb = `Most nodes have zero width/height; check the Web layout JSON keys are {"selector","x","y","w","h","parent"}`
+
 // CompareLayoutTrees performs structural layout comparison on element hierarchies.
 // countExtraWeb が true の場合、どの Figma ノードにもマッチしなかった Web ノード
 // （実装側の余分な要素）を一致率の分母 (totalCompared) に加算する。余分な Web ノードの
@@ -709,10 +713,15 @@ func IsJSONObjectPayload(s string) bool {
 }
 
 // zeroGeometryWarningIfMajority は Figma / Web のいずれかで、幅・高さがともに 0 の
-// ノードが過半数（半数超）なら警告文を返す。空配列は分母が無いので対象外。
+// ノードが過半数（半数超）なら、その側のキー名を案内する警告文を返す。
+// 両側とも過半数なら Figma 側を優先する（Figma が比較の基準側）。
+// 空配列は分母が無いので対象外。
 func zeroGeometryWarningIfMajority(fNodes []FigmaNode, wNodes []WebNode) string {
-	if majorityZeroFigmaGeometry(fNodes) || majorityZeroWebGeometry(wNodes) {
+	switch {
+	case majorityZeroFigmaGeometry(fNodes):
 		return zeroGeometryWarningMsg
+	case majorityZeroWebGeometry(wNodes):
+		return zeroGeometryWarningMsgWeb
 	}
 	return ""
 }
