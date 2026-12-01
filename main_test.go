@@ -4704,6 +4704,15 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		if got := result["diff_regions_total"]; got != float64(11) {
 			t.Errorf("diff_regions_total=%v, want 11", got)
 		}
+		// 切り捨ては warnings でも知らせる (Issue #858)。
+		warns, ok := result["warnings"].([]interface{})
+		if !ok || len(warns) != 1 {
+			t.Fatalf("Expected 1 warning for capped diff_regions, got %v", result["warnings"])
+		}
+		wantWarning := fmt.Sprintf("11 diff regions detected; diff_regions lists the top %d by diff pixel count", 10)
+		if warns[0] != wantWarning {
+			t.Errorf("warnings[0]=%v, want %q", warns[0], wantWarning)
+		}
 	})
 
 	// diff_on_mismatch=true: 同一画像の success では空、色差 mismatch では生成する
