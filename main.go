@@ -1190,6 +1190,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		// (Issue #187 / #499)。差分ピクセル数の多い順に最大 10 件。
 		// 切り詰め前の総数は diff_regions_total として、上限超過時のみ返す
 		// (Issue #573。layout_integrity の issue_count と同様に実件数を残す)。
+		// 同じ切り詰めは RunPixelMatch が warnings でも知らせる (Issue #858)。
 		if len(diffRegions) > 0 {
 			responseMap["diff_regions"] = diffRegions
 			if diffRegionsTotal > len(diffRegions) {

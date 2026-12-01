@@ -1117,6 +1117,60 @@ func TestRunPixelMatch_DiffRegions(t *testing.T) {
 	})
 }
 
+// TestRunPixelMatch_DiffRegionCapWarning は差分の連結成分が maxDiffRegions を
+// 超えたとき、warnings に切り捨て前の総数と上限を載せることを固定する
+// (Issue #858)。ちょうど上限以下のときは warnings を付けない。
+func TestRunPixelMatch_DiffRegionCapWarning(t *testing.T) {
+	white := color.RGBA{255, 255, 255, 255}
+	black := color.RGBA{0, 0, 0, 255}
+	// 幅 40 の 1 行に孤立した黒ピクセルを n 個置く。4 近傍で連結しないため
+	// 連結成分はちょうど n 件になる。
+	dottedImage := func(n int) image.Image {
+		img := image.NewRGBA(image.Rect(0, 0, 40, 4))
+		draw.Draw(img, img.Bounds(), &image.Uniform{white}, image.Point{}, draw.Src)
+		for i := 0; i < n; i++ {
+			img.SetRGBA(i*2, 0, black)
+		}
+		return img
+	}
+
+	t.Run("truncated_regions_warn_with_total", func(t *testing.T) {
+		_, _, _, _, _, _, regions, regionsTotal, warnings, err := RunPixelMatch(
+			encodePNGBytes(t, dottedImage(0)), encodePNGBytes(t, dottedImage(11)),
+			0.1, false, false, nil,
+		)
+		if err != nil {
+			t.Fatalf("RunPixelMatch failed: %v", err)
+		}
+		if len(regions) != maxDiffRegions {
+			t.Fatalf("Expected %d diff_regions after cap, got %d: %v", maxDiffRegions, len(regions), regions)
+		}
+		if regionsTotal != 11 {
+			t.Fatalf("Expected total 11 before cap, got %d", regionsTotal)
+		}
+		want := fmt.Sprintf("11 diff regions detected; diff_regions lists the top %d by diff pixel count", maxDiffRegions)
+		if len(warnings) != 1 || warnings[0] != want {
+			t.Fatalf("Expected warnings [%q], got %v", want, warnings)
+		}
+	})
+
+	t.Run("regions_at_cap_do_not_warn", func(t *testing.T) {
+		_, _, _, _, _, _, regions, regionsTotal, warnings, err := RunPixelMatch(
+			encodePNGBytes(t, dottedImage(0)), encodePNGBytes(t, dottedImage(maxDiffRegions)),
+			0.1, false, false, nil,
+		)
+		if err != nil {
+			t.Fatalf("RunPixelMatch failed: %v", err)
+		}
+		if len(regions) != maxDiffRegions || regionsTotal != maxDiffRegions {
+			t.Fatalf("Expected %d regions without truncation, got %d (total %d)", maxDiffRegions, len(regions), regionsTotal)
+		}
+		if len(warnings) != 0 {
+			t.Errorf("Expected no warnings when nothing is truncated, got %v", warnings)
+		}
+	})
+}
+
 // TestRunPixelMatch_PreDecodeSizeLimit verifies that IHDR-declared oversized
 // images are rejected before image.Decode (Issue #237). A header-only PNG would
 // OOM if fully expanded at 30000x30000.
