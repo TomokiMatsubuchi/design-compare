@@ -155,8 +155,8 @@ func TestCheckHeaderDimensions(t *testing.T) {
 }
 
 func wantSizeLimitError(label string, w, h int) string {
-	return fmt.Sprintf("%s is %dx%d (%d pixels); maximum is %dpx per side and %d total pixels, resize or crop the images before comparison",
-		label, w, h, int64(w)*int64(h), maxDecodeImageDimension, maxDecodeImagePixels)
+	return fmt.Sprintf("%s is %dx%d (%d pixels); maximum is %d total pixels (per-side limit is %dpx), resize or crop the images before comparison",
+		label, w, h, int64(w)*int64(h), maxDecodeImagePixels, maxImageDimension)
 }
 
 // TestRunPixelMatch_AntiAliasExclusion verifies that with the default
@@ -1178,18 +1178,26 @@ func TestRunPixelMatch_PreDecodeSizeLimit(t *testing.T) {
 	small := encodePNGBytes(t, image.NewRGBA(image.Rect(0, 0, 2, 2)))
 
 	t.Run("rejects_over_dimension", func(t *testing.T) {
-		huge := pngWithDeclaredSize(uint32(maxDecodeImageDimension)+1, 1)
+		huge := pngWithDeclaredSize(uint32(maxImageDimension)+1, 1)
 		if err := ValidateImageSizeLimit(huge, "design image"); err == nil {
 			t.Fatal("expected size-limit error from ValidateImageSizeLimit")
-		} else if got, want := err.Error(), wantHeaderSizeError("design image", maxDecodeImageDimension+1, 1); got != want {
+		} else if got, want := err.Error(), wantHeaderSizeError("design image", maxImageDimension+1, 1); got != want {
 			t.Errorf("ValidateImageSizeLimit error: got %q want %q", got, want)
+		}
+
+		// 30001x1 も辺上限 (8192) 超過なので ValidateImageSizeLimit が同じ文面で弾く。
+		veryWide := pngWithDeclaredSize(30001, 1)
+		if err := ValidateImageSizeLimit(veryWide, "design image"); err == nil {
+			t.Fatal("expected size-limit error from ValidateImageSizeLimit for 30001x1")
+		} else if got, want := err.Error(), wantHeaderSizeError("design image", 30001, 1); got != want {
+			t.Errorf("ValidateImageSizeLimit 30001x1 error: got %q want %q", got, want)
 		}
 
 		_, _, _, _, _, _, _, _, _, err := RunPixelMatch(huge, small, 0.1, false, false, nil)
 		if err == nil {
 			t.Fatal("expected RunPixelMatch to reject oversized design image")
 		}
-		if got, want := err.Error(), wantHeaderSizeError("design image", maxDecodeImageDimension+1, 1); got != want {
+		if got, want := err.Error(), wantHeaderSizeError("design image", maxImageDimension+1, 1); got != want {
 			t.Errorf("RunPixelMatch A error: got %q want %q", got, want)
 		}
 
@@ -1197,7 +1205,7 @@ func TestRunPixelMatch_PreDecodeSizeLimit(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected RunPixelMatch to reject oversized web screenshot")
 		}
-		if got, want := err.Error(), wantHeaderSizeError("web screenshot", maxDecodeImageDimension+1, 1); got != want {
+		if got, want := err.Error(), wantHeaderSizeError("web screenshot", maxImageDimension+1, 1); got != want {
 			t.Errorf("RunPixelMatch B error: got %q want %q", got, want)
 		}
 	})

@@ -7765,7 +7765,7 @@ func TestPerceptualPreDecodeSizeLimit(t *testing.T) {
 		{"oversized_image_A", hugePath, validPath, "Perceptual mode input error: image_path_a is 30001x1; maximum supported dimension is 8192, resize the images before comparison"},
 		{"oversized_image_B", validPath, hugePath, "Perceptual mode input error: image_path_b is 30001x1; maximum supported dimension is 8192, resize the images before comparison"},
 		// 各辺は 8192 以内だが総画素超過は後段 ValidateImageSizeLimit (#237)。
-		{"over_total_pixels_A", pixelsPath, validPath, "image A is 8000x7000 (56000000 pixels); maximum is 30000px per side and 50000000 total pixels, resize or crop the images before comparison"},
+		{"over_total_pixels_A", pixelsPath, validPath, "image A is 8000x7000 (56000000 pixels); maximum is 50000000 total pixels (per-side limit is 8192px), resize or crop the images before comparison"},
 		{"bomb_ihdr_40000_A", bombPath, validPath, "Perceptual mode input error: image_path_a is 40000x40000; maximum supported dimension is 8192, resize the images before comparison"},
 		{"bomb_ihdr_40000_B", validPath, bombPath, "Perceptual mode input error: image_path_b is 40000x40000; maximum supported dimension is 8192, resize the images before comparison"},
 	} {

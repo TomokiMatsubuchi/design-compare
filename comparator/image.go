@@ -70,13 +70,11 @@ func isPixelmatchDiffColor(c color.Color) bool {
 // 上限を超えた画像は修復可能な明示的エラーとして弾く (Issue #158)。
 const maxImageDimension = 8192
 
-// maxDecodeImageDimension / maxDecodeImagePixels は image.Decode によるフル展開の
-// 前に image.DecodeConfig で見る寸法上限 (Issue #237)。#158 の 8192 は展開後の
-// 比較処理向けで、30000x30000 級は Decode 時点で数GB を確保して OOM し得る。
-const (
-	maxDecodeImageDimension = 30000
-	maxDecodeImagePixels    = 50_000_000
-)
+// maxDecodeImagePixels は image.Decode によるフル展開の前に image.DecodeConfig で
+// 見る総ピクセル上限 (Issue #237)。辺ごとの上限は maxImageDimension (8192) で、
+// こちらは dimensionLimitError がより前に適用する。本定数は総ピクセルの上限のみを
+// 担い、30000x30000 級の画像を Decode 時点で数GB 確保して OOM するのを防ぐ。
+const maxDecodeImagePixels = 50_000_000
 
 // MaxInputFileBytes は path 入力でファイル全体を読む前のバイトサイズ上限 (512 MiB)。
 // 寸法・総ピクセル上限とは別に、os.ReadFile 到達前の安全網 (Issue #489)。
@@ -184,9 +182,9 @@ func ValidateImageSizeLimit(data []byte, label string) error {
 	}
 	w, h := cfg.Width, cfg.Height
 	pixels := int64(w) * int64(h)
-	if w > maxDecodeImageDimension || h > maxDecodeImageDimension || pixels > maxDecodeImagePixels {
-		return fmt.Errorf("%s is %dx%d (%d pixels); maximum is %dpx per side and %d total pixels, resize or crop the images before comparison",
-			label, w, h, pixels, maxDecodeImageDimension, maxDecodeImagePixels)
+	if pixels > maxDecodeImagePixels {
+		return fmt.Errorf("%s is %dx%d (%d pixels); maximum is %d total pixels (per-side limit is %dpx), resize or crop the images before comparison",
+			label, w, h, pixels, maxDecodeImagePixels, maxImageDimension)
 	}
 	return nil
 }
