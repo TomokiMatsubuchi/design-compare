@@ -7948,3 +7948,70 @@ func TestMCPInitializeIncludesModeInstructions(t *testing.T) {
 		}
 	}
 }
+
+// TestResolveImagePair は perceptual / strict が共有する画像入力解決が
+// 抽出前と同じ文面を返すことを確認する (Issue #892)。
+func TestResolveImagePair(t *testing.T) {
+	tmpDir := t.TempDir()
+	pathA := saveTempImage(t, tmpDir, "a.png", generateSolidImage(8, 8, color.White))
+	pathB := saveTempImage(t, tmpDir, "b.png", generateSolidImage(8, 8, color.Black))
+	wantA, err := os.ReadFile(pathA)
+	if err != nil {
+		t.Fatalf("read A: %v", err)
+	}
+	wantB, err := os.ReadFile(pathB)
+	if err != nil {
+		t.Fatalf("read B: %v", err)
+	}
+
+	for _, label := range []string{"Perceptual", "Strict"} {
+		t.Run(label, func(t *testing.T) {
+			// 正常系: path 入力のバイト列をそのまま返す。
+			a, b, err := resolveImagePair(reqWithArgs(map[string]any{
+				"image_path_a": pathA,
+				"image_path_b": pathB,
+			}), label)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !bytes.Equal(a, wantA) {
+				t.Errorf("A bytes mismatch")
+			}
+			if !bytes.Equal(b, wantB) {
+				t.Errorf("B bytes mismatch")
+			}
+
+			// resolveImageInput の失敗は "<label> mode input error: " 接頭辞つき。
+			cases := []struct {
+				name string
+				args map[string]any
+				want string
+			}{
+				{"both_a", map[string]any{"image_path_a": pathA, "image_a_base64": "eA==", "image_path_b": pathB},
+					label + " mode input error: only one of image_path_a and image_a_base64 can be specified"},
+				{"both_b", map[string]any{"image_path_a": pathA, "image_path_b": pathB, "image_b_base64": "eA=="},
+					label + " mode input error: only one of image_path_b and image_b_base64 can be specified"},
+				{"missing_a", map[string]any{"image_path_b": pathB},
+					label + " mode input error: either image_path_a or image_a_base64 is required"},
+				{"missing_b", map[string]any{"image_path_a": pathA},
+					label + " mode input error: either image_path_b or image_b_base64 is required"},
+				// stringArg の型エラーは従来どおり接頭辞なし。
+				{"non_string_a", map[string]any{"image_path_a": 123, "image_path_b": pathB},
+					"argument 'image_path_a' must be a string"},
+				{"non_string_b_base64", map[string]any{"image_path_a": pathA, "image_b_base64": 123},
+					"argument 'image_b_base64' must be a string"},
+			}
+			for _, c := range cases {
+				t.Run(c.name, func(t *testing.T) {
+					_, _, err := resolveImagePair(reqWithArgs(c.args), label)
+					if err == nil {
+						t.Fatalf("expected error, got nil")
+					}
+					if err.Error() != c.want {
+						t.Errorf("error: got %q want %q", err.Error(), c.want)
+					}
+				})
+			}
+		})
+	}
+}

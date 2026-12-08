@@ -249,6 +249,42 @@ func resolveImageInput(pathValue, base64Value, pathParam, base64Param string) ([
 	}
 }
 
+// resolveImagePair は perceptual / strict が共有する画像入力の解決。
+// image_path_a / image_a_base64 → A、image_path_b / image_b_base64 → B を
+// それぞれ resolveImageInput で解決する。画像入力の仕様を 1 か所で保つため、
+// 両モードの重複していた 29 行をこの関数へ集約した (Issue #892)。
+// 返す error は呼び出し側がそのまま応答本文にする文面:
+// resolveImageInput の失敗は "<label> mode input error: <err>"、
+// stringArg の型エラーは従来どおり接頭辞なしの文面を保つ。
+// label は "Perceptual" / "Strict" のようなモード名。
+func resolveImagePair(request mcp.CallToolRequest, label string) (a, b []byte, err error) {
+	imagePathA, err := stringArg(request, "image_path_a", "")
+	if err != nil {
+		return nil, nil, err
+	}
+	imageABase64, err := stringArg(request, "image_a_base64", "")
+	if err != nil {
+		return nil, nil, err
+	}
+	a, err = resolveImageInput(imagePathA, imageABase64, "image_path_a", "image_a_base64")
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s mode input error: %v", label, err)
+	}
+	imagePathB, err := stringArg(request, "image_path_b", "")
+	if err != nil {
+		return nil, nil, err
+	}
+	imageBBase64, err := stringArg(request, "image_b_base64", "")
+	if err != nil {
+		return nil, nil, err
+	}
+	b, err = resolveImageInput(imagePathB, imageBBase64, "image_path_b", "image_b_base64")
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s mode input error: %v", label, err)
+	}
+	return a, b, nil
+}
+
 // inlineLayoutJSON は layout_tree / layout_integrity のインライン layout 引数を文字列にする。
 // MCP クライアントが JSON 配列を文字列化せず渡した場合は Marshal して
 // 従来の文字列入力と同じ経路へ載せる。未指定は空文字。
@@ -856,33 +892,9 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		// =================================================================
 		// 2. 知覚的画像比較（aHashによる大まかなテンプレート検証）
 		// =================================================================
-		imagePathA, err := stringArg(request, "image_path_a", "")
+		imgABytes, imgBBytes, err := resolveImagePair(request, "Perceptual")
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-		imageABase64, err := stringArg(request, "image_a_base64", "")
-		if err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		imgABytes, err := resolveImageInput(
-			imagePathA, imageABase64,
-			"image_path_a", "image_a_base64")
-		if err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("Perceptual mode input error: %v", err)), nil
-		}
-		imagePathB, err := stringArg(request, "image_path_b", "")
-		if err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		imageBBase64, err := stringArg(request, "image_b_base64", "")
-		if err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		imgBBytes, err := resolveImageInput(
-			imagePathB, imageBBase64,
-			"image_path_b", "image_b_base64")
-		if err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("Perceptual mode input error: %v", err)), nil
 		}
 
 		// min_match を正規パラメータとし、threshold は後方互換エイリアスとして扱う。
@@ -1029,33 +1041,9 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		// =================================================================
 		// 3. 厳密ピクセル比較（Pixelmatch VRT）
 		// =================================================================
-		imagePathA, err := stringArg(request, "image_path_a", "")
+		imgABytes, imgBBytes, err := resolveImagePair(request, "Strict")
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-		imageABase64, err := stringArg(request, "image_a_base64", "")
-		if err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		imgABytes, err := resolveImageInput(
-			imagePathA, imageABase64,
-			"image_path_a", "image_a_base64")
-		if err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("Strict mode input error: %v", err)), nil
-		}
-		imagePathB, err := stringArg(request, "image_path_b", "")
-		if err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		imageBBase64, err := stringArg(request, "image_b_base64", "")
-		if err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		imgBBytes, err := resolveImageInput(
-			imagePathB, imageBBase64,
-			"image_path_b", "image_b_base64")
-		if err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("Strict mode input error: %v", err)), nil
 		}
 
 		threshold, err := floatArg(request, "threshold", 0.1)
