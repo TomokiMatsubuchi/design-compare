@@ -6854,6 +6854,126 @@ func TestResolveLayoutInput_SizeLimit(t *testing.T) {
 	})
 }
 
+// endlessReader は終端を返さないリーダー (読み込みが頭打ちになることの検証用)。
+type endlessReader struct{ read int }
+
+func (r *endlessReader) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 'z'
+	}
+	r.read += len(p)
+	return len(p), nil
+}
+
+// TestReadInputBytes_Limit は limit バイトで読み込みが頭打ちになり、
+// 超過時は修復可能な明示エラーになることを検証する (Issue #894)。
+func TestReadInputBytes_Limit(t *testing.T) {
+	t.Run("exact_limit_ok", func(t *testing.T) {
+		data, err := readInputBytes(bytes.NewReader([]byte("12345678")), "image_path_a", 8)
+		if err != nil {
+			t.Fatalf("exact limit should be accepted: %v", err)
+		}
+		if string(data) != "12345678" {
+			t.Errorf("data: got %q want %q", string(data), "12345678")
+		}
+	})
+
+	t.Run("over_limit_errors", func(t *testing.T) {
+		want := fmt.Sprintf("failed to read image_path_a: file is larger than %d bytes (limit for path inputs)", 8)
+		_, err := readInputBytes(bytes.NewReader([]byte("123456789")), "image_path_a", 8)
+		if err == nil {
+			t.Fatal("expected over-limit input to be rejected")
+		}
+		if got := err.Error(); got != want {
+			t.Errorf("error: got %q want %q", got, want)
+		}
+	})
+
+	t.Run("endless_reader_terminates", func(t *testing.T) {
+		want := fmt.Sprintf("failed to read image_path_a: file is larger than %d bytes (limit for path inputs)", 16)
+		r := &endlessReader{}
+		_, err := readInputBytes(r, "image_path_a", 16)
+		if err == nil {
+			t.Fatal("expected endless reader to be rejected")
+		}
+		if got := err.Error(); got != want {
+			t.Errorf("error: got %q want %q", got, want)
+		}
+		// limit+1 バイトまでしか消費しない（読み込みが頭打ちになる）ことを固定する。
+		if r.read != 17 {
+			t.Errorf("bytes consumed: got %d want 17", r.read)
+		}
+	})
+
+	t.Run("empty_input_ok", func(t *testing.T) {
+		data, err := readInputBytes(bytes.NewReader(nil), "image_path_a", 8)
+		if err != nil {
+			t.Fatalf("empty input should be accepted: %v", err)
+		}
+		if len(data) != 0 {
+			t.Errorf("data length: got %d want 0", len(data))
+		}
+	})
+}
+
+// TestReadLocalFile_LimitArgument は readLocalFile の limit 引数が
+// stat 時の早期拒否と読み込み上限の両方に配線されていることを検証する (Issue #894)。
+func TestReadLocalFile_LimitArgument(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.bin")
+	if err := os.WriteFile(path, []byte("12345678"), 0o644); err != nil {
+		t.Fatalf("write temp file: %v", err)
+	}
+
+	t.Run("over_stat_limit_rejected", func(t *testing.T) {
+		want := "image_path_a is too large (8 bytes; limit 4 bytes)"
+		_, err := readLocalFile(path, "image_path_a", 4)
+		if err == nil {
+			t.Fatal("expected oversized file to be rejected before read")
+		}
+		if got := err.Error(); got != want {
+			t.Errorf("error: got %q want %q", got, want)
+		}
+	})
+
+	t.Run("exact_limit_ok", func(t *testing.T) {
+		data, err := readLocalFile(path, "image_path_a", 8)
+		if err != nil {
+			t.Fatalf("exact limit should be accepted: %v", err)
+		}
+		if string(data) != "12345678" {
+			t.Errorf("data: got %q want %q", string(data), "12345678")
+		}
+	})
+
+	t.Run("just_over_limit_rejected", func(t *testing.T) {
+		want := "image_path_a is too large (8 bytes; limit 7 bytes)"
+		_, err := readLocalFile(path, "image_path_a", 7)
+		if err == nil {
+			t.Fatal("expected file one byte over the limit to be rejected")
+		}
+		if got := err.Error(); got != want {
+			t.Errorf("error: got %q want %q", got, want)
+		}
+	})
+
+	t.Run("directory_rejected", func(t *testing.T) {
+		_, err := readLocalFile(t.TempDir(), "web_layout_path", 1024)
+		if err == nil {
+			t.Fatal("expected directory to be rejected as a non-regular file")
+		}
+		if !strings.Contains(err.Error(), "web_layout_path must be a regular file") {
+			t.Errorf("error should name the parameter and the regular-file requirement, got %q", err.Error())
+		}
+	})
+
+	t.Run("missing_path_errors", func(t *testing.T) {
+		_, err := readLocalFile(filepath.Join(t.TempDir(), "missing"), "image_path_a", 1024)
+		if err == nil {
+			t.Fatal("expected missing file to be rejected")
+		}
+	})
+}
+
 // TestResolveImageInput_RejectsNonRegularPaths は FIFO やデバイスのように終端が
 // 無いパスを読み込み前に拒否し、resolveImageInput / resolveLayoutInput が
 // ハングしないことを検証する (Issue #450)。
@@ -6878,6 +6998,16 @@ func TestResolveImageInput_RejectsNonRegularPaths(t *testing.T) {
 			t.Fatal("expected FIFO to be rejected as a non-regular file")
 		}
 		if !strings.Contains(err.Error(), "web_layout_path must be a regular file") {
+			t.Errorf("error should name the parameter and the regular-file requirement, got %q", err.Error())
+		}
+	})
+
+	t.Run("directory_path", func(t *testing.T) {
+		_, err := resolveImageInput(t.TempDir(), "", "image_path_a", "image_a_base64")
+		if err == nil {
+			t.Fatal("expected directory to be rejected as a non-regular file")
+		}
+		if !strings.Contains(err.Error(), "image_path_a must be a regular file") {
 			t.Errorf("error should name the parameter and the regular-file requirement, got %q", err.Error())
 		}
 	})

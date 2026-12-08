@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	"io"
 	"log"
 	"math"
 	"os"
@@ -159,11 +160,13 @@ func newCompareDesignTool() mcp.Tool {
 }
 
 // readLocalFile は path のローカルファイルを読む。os.Stat でサイズを確認し、
-// MaxInputFileBytes を超える場合は読み込まずエラーにする (Issue #489)。
+// limit を超える場合は読み込まずエラーにする (Issue #489)。
 // 寸法検査より前にメモリを食い尽くす巨大ファイルやスパースファイルを防ぐ。
 // FD やデバイスなど通常ファイル以外は終端が無く読み込みが終わらないため拒否する
-// (Issue #450)。
-func readLocalFile(path, param string) ([]byte, error) {
+// (Issue #450)。os.Stat を os.Open より先に行うのは、FIFO を os.Open すると
+// writer が現れるまでブロックして呼び出しがハングするため。
+// 読み込み自体は readInputBytes が limit バイトで頭打ちにする (Issue #894)。
+func readLocalFile(path, param string, limit int64) ([]byte, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read %s: %w", param, err)
@@ -171,12 +174,27 @@ func readLocalFile(path, param string) ([]byte, error) {
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s must be a regular file (got mode %s)", param, info.Mode())
 	}
-	if info.Size() > comparator.MaxInputFileBytes {
-		return nil, fmt.Errorf("%s is too large (%d bytes; limit %d bytes)", param, info.Size(), comparator.MaxInputFileBytes)
+	if info.Size() > limit {
+		return nil, fmt.Errorf("%s is too large (%d bytes; limit %d bytes)", param, info.Size(), limit)
 	}
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read %s: %w", param, err)
+	}
+	defer f.Close()
+	return readInputBytes(f, param, limit)
+}
+
+// readInputBytes は r を limit バイトまでしか読み込まない。os.Stat 後にファイルが
+// 伸長しても、または終端の無い入力でも、読み込みが無制限に膨らまないよう
+// limit+1 バイトまで読み、超過を検出したら修復可能な明示エラーにする (Issue #894)。
+func readInputBytes(r io.Reader, param string, limit int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("failed to read %s: %w", param, err)
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("failed to read %s: file is larger than %d bytes (limit for path inputs)", param, limit)
 	}
 	return data, nil
 }
@@ -198,7 +216,7 @@ var maxImageBase64PayloadBytes = int64(comparator.MaxImageBase64Bytes)
 // path / base64 のどちらでも、返却前に PNG/GIF ヘッダ寸法を検査する
 // (CheckHeaderDimensions)。巨大 IHDR 宣言の PNG が image.Decode 到達前に弾かれる。
 // エラーには入力パラメータ名を label として渡し、A/B どちらの入力かを文面に残す。
-// パス入力は readLocalFile で通常ファイルかつ MaxInputFileBytes 以内に制限する。
+// パス入力は readLocalFile で通常ファイルかつ MaxInputFileBytes 以内に制限し、読み込みも limit で頭打ちにする。
 // base64 入力はデコード前に maxImageBase64PayloadBytes で文字列長を制限する (Issue #740)。
 func resolveImageInput(pathValue, base64Value, pathParam, base64Param string) ([]byte, error) {
 	switch {
@@ -236,7 +254,7 @@ func resolveImageInput(pathValue, base64Value, pathParam, base64Param string) ([
 		}
 		return data, nil
 	case pathValue != "":
-		data, err := readLocalFile(pathValue, pathParam)
+		data, err := readLocalFile(pathValue, pathParam, comparator.MaxInputFileBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -327,7 +345,7 @@ const maxLayoutJSONBytes = 32 << 20
 // resolveLayoutInput returns the layout JSON from either an inline JSON string or
 // a local file path (exactly one must be provided, mirroring resolveImageInput).
 // インラインは文字列バイト長、パスは os.Stat のサイズを maxLayoutJSONBytes で検査する。
-// パスは続けて readLocalFile で通常ファイル判定も行う。
+// パスは続けて readLocalFile で通常ファイル判定も行い、読み込みは limit で頭打ちにする。
 func resolveLayoutInput(inlineValue, pathValue, inlineParam, pathParam string) (string, error) {
 	switch {
 	case inlineValue != "" && pathValue != "":
@@ -345,7 +363,7 @@ func resolveLayoutInput(inlineValue, pathValue, inlineParam, pathParam string) (
 		if info.Size() > maxLayoutJSONBytes {
 			return "", fmt.Errorf("%s is %d bytes; maximum is %d bytes", pathParam, info.Size(), maxLayoutJSONBytes)
 		}
-		data, err := readLocalFile(pathValue, pathParam)
+		data, err := readLocalFile(pathValue, pathParam, maxLayoutJSONBytes)
 		if err != nil {
 			return "", err
 		}
