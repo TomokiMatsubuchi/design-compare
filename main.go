@@ -571,8 +571,13 @@ func floatArg(request mcp.CallToolRequest, key string, def float64) (float64, er
 	return f, nil
 }
 
+// intLimit は int の表現可能範囲の排他的上限 2^(IntSize-1)。
+// float64 で正確に表現できるため境界比較に使える (float64(math.MaxInt) は
+// 64bit で 2^63 に丸まり 1 ずれる)。
+const intLimit = float64(uint(1) << (strconv.IntSize - 1))
+
 // intArg は整数引数を読む。キー未指定なら def、変換不能ならエラー。
-// float64 の NaN / Inf も floatArg と同様に拒否する。
+// float64 の NaN / Inf も floatArg と同様に拒否し、int の範囲外の float64 も拒否する。
 func intArg(request mcp.CallToolRequest, key string, def int) (int, error) {
 	args := request.GetArguments()
 	val, ok := args[key]
@@ -588,8 +593,9 @@ func intArg(request mcp.CallToolRequest, key string, def int) (int, error) {
 		}
 		// JSON 数値は float64 になるため整数値（例: 10.0）は受け付けるが、
 		// 小数は切り捨てず明示エラーにする（負の小数が 0 に落ちて範囲検証をすり抜けるのを防ぐ）。
-		if v != math.Trunc(v) {
-			return 0, fmt.Errorf("argument '%s' must be an integer", key)
+		// int の表現可能範囲外も、float64→int 変換が実装依存になるため明示エラーにする。
+		if v != math.Trunc(v) || v < -intLimit || v >= intLimit {
+			return 0, fmt.Errorf("argument '%s' must be an integer (got %v)", key, v)
 		}
 		return int(v), nil
 	case string:
