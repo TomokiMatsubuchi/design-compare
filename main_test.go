@@ -7167,7 +7167,7 @@ func TestTypedArgHelpers(t *testing.T) {
 
 	// Issue #638: float64 の小数は切り捨てず integer エラーにする。整数値の float64 と数字文字列は現状維持。
 	t.Run("intArg rejects non-integer floats", func(t *testing.T) {
-		for _, val := range []any{-0.5, 2.9, 1.1, -2.7} {
+		for _, val := range []any{-0.5, 2.9, 1.1, -2.7, 2.5, 1e30, -1e30} {
 			req := reqWithArgs(map[string]any{"max_diff_pixels": val})
 			_, err := intArg(req, "max_diff_pixels", 0)
 			if err == nil {
@@ -7178,11 +7178,24 @@ func TestTypedArgHelpers(t *testing.T) {
 				t.Errorf("max_diff_pixels=%#v: got %q", val, err.Error())
 			}
 		}
+		// エラーメッセージに受け取った値が含まれること (Issue #898)。
+		for _, val := range []any{2.5, 1e30} {
+			req := reqWithArgs(map[string]any{"max_diff_pixels": val})
+			_, err := intArg(req, "max_diff_pixels", 0)
+			if err == nil {
+				t.Errorf("expected error for max_diff_pixels=%#v", val)
+				continue
+			}
+			if want := fmt.Sprintf("(got %v)", val); !strings.Contains(err.Error(), want) {
+				t.Errorf("max_diff_pixels=%#v: got %q; want it to contain %q", val, err.Error(), want)
+			}
+		}
 		for _, tc := range []struct {
 			val  any
 			want int
 		}{
 			{float64(10), 10},
+			{float64(2), 2},
 			{float64(0), 0},
 			{float64(-3), -3},
 			{"3", 3},
