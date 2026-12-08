@@ -68,25 +68,25 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
       image_path_a: Type.Optional(
         Type.String({
           description:
-            "Trusted local path to reference image A for perceptual/strict; mutually exclusive with image_a_base64",
+            "Trusted local path to reference image A for perceptual/strict; mutually exclusive with image_a_base64. Supported formats: PNG / JPEG / GIF / WebP (still images; animated WebP is not supported). Each side must be at most 8192px; larger images are rejected without resizing",
         }),
       ),
       image_path_b: Type.Optional(
         Type.String({
           description:
-            "Trusted local path to target image B for perceptual/strict; mutually exclusive with image_b_base64",
+            "Trusted local path to target image B for perceptual/strict; mutually exclusive with image_b_base64. Supported formats: PNG / JPEG / GIF / WebP (still images; animated WebP is not supported). Each side must be at most 8192px; larger images are rejected without resizing",
         }),
       ),
       image_a_base64: Type.Optional(
         Type.String({
           description:
-            "Base64-encoded reference image A for perceptual/strict; mutually exclusive with image_path_a. Supported formats: PNG / JPEG / GIF / WebP (still images; animated WebP is not supported). Also accepts a data URI ('data:<mime>;base64,...') as returned by screenshot tools or this tool's diff_image; the prefix is stripped before decoding. ASCII whitespace in the base64 payload is ignored; standard base64 alphabet only; padding ('=') may be omitted",
+            "Base64-encoded reference image A for perceptual/strict; mutually exclusive with image_path_a. Supported formats: PNG / JPEG / GIF / WebP (still images; animated WebP is not supported). Also accepts a data URI ('data:<mime>;base64,...') as returned by screenshot tools or this tool's diff_image; the prefix is stripped before decoding. ASCII whitespace in the base64 payload is ignored; standard base64 alphabet only; padding ('=') may be omitted. Each side must be at most 8192px; larger images are rejected without resizing",
         }),
       ),
       image_b_base64: Type.Optional(
         Type.String({
           description:
-            "Base64-encoded target image B for perceptual/strict; mutually exclusive with image_path_b. Supported formats: PNG / JPEG / GIF / WebP (still images; animated WebP is not supported). Also accepts a data URI ('data:<mime>;base64,...') as returned by screenshot tools or this tool's diff_image; the prefix is stripped before decoding. ASCII whitespace in the base64 payload is ignored; standard base64 alphabet only; padding ('=') may be omitted",
+            "Base64-encoded target image B for perceptual/strict; mutually exclusive with image_path_b. Supported formats: PNG / JPEG / GIF / WebP (still images; animated WebP is not supported). Also accepts a data URI ('data:<mime>;base64,...') as returned by screenshot tools or this tool's diff_image; the prefix is stripped before decoding. ASCII whitespace in the base64 payload is ignored; standard base64 alphabet only; padding ('=') may be omitted. Each side must be at most 8192px; larger images are rejected without resizing",
         }),
       ),
       figma_layout: Type.Optional(

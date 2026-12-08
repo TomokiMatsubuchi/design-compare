@@ -7861,6 +7861,60 @@ func TestModeParamSupportMatchesToolSchema(t *testing.T) {
 	}
 }
 
+// TestImageParamDescriptionsStateFormatsAndSizeLimit は 4 つの画像パラメータの
+// 説明文に、対応フォーマット・各辺 8192px 上限・base64 の data URI 受け付けが
+// 明記されていることを確認する (Issue #887)。説明文は tools/list でモデルに渡る
+// 唯一の仕様書なので、どれか 1 つが欠けるとエージェントは未対応形式や上限超の
+// 画像をそのまま渡してしまう。同じ文言は Pi 拡張スキーマ
+// (extensions/design-compare/index.ts) にも重複しており、そちらは
+// extensions/design-compare/mcp-client.test.ts で固定している。
+func TestImageParamDescriptionsStateFormatsAndSizeLimit(t *testing.T) {
+	const formats = "Supported formats: PNG / JPEG / GIF / WebP (still images; animated WebP is not supported)"
+	const sizeLimit = "Each side must be at most 8192px; larger images are rejected without resizing"
+	const dataURI = "data URI"
+
+	cases := []struct {
+		param    string
+		wantsURI bool
+	}{
+		{param: "image_path_a"},
+		{param: "image_path_b"},
+		{param: "image_a_base64", wantsURI: true},
+		{param: "image_b_base64", wantsURI: true},
+	}
+
+	props := newCompareDesignTool().InputSchema.Properties
+	for _, tc := range cases {
+		raw, ok := props[tc.param]
+		if !ok {
+			t.Errorf("InputSchema.Properties missing %q", tc.param)
+			continue
+		}
+		// mcp-go v0.55.1 の ToolInputSchema.Properties は map[string]any で、
+		// WithString は map[string]any{"type", "description"} を格納する。
+		schema, ok := raw.(map[string]any)
+		if !ok {
+			t.Errorf("InputSchema.Properties[%q] has type %T, want map[string]any", tc.param, raw)
+			continue
+		}
+		desc, ok := schema["description"].(string)
+		if !ok {
+			t.Errorf("InputSchema.Properties[%q][\"description\"] has type %T, want string", tc.param, schema["description"])
+			continue
+		}
+
+		wants := []string{formats, sizeLimit}
+		if tc.wantsURI {
+			wants = append(wants, dataURI)
+		}
+		for _, want := range wants {
+			if !strings.Contains(desc, want) {
+				t.Errorf("%s description missing %q; got %q", tc.param, want, desc)
+			}
+		}
+	}
+}
+
 // TestMCPInitializeIncludesModeInstructions は initialize 応答の instructions に
 // モード使い分け指針が含まれることを確認する (Issue #243)。
 func TestMCPInitializeIncludesModeInstructions(t *testing.T) {

@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
@@ -115,6 +115,58 @@ before(() => {
 
 after(() => {
   rmSync(workDir, { recursive: true, force: true });
+});
+
+// The image-parameter descriptions exist on two schemas: the Go tool schema
+// (pinned by TestImageParamDescriptionsStateFormatsAndSizeLimit in main_test.go)
+// and the Pi extension schema in ./index.ts. This test pins the extension copy.
+//
+// The source text is asserted instead of the imported schema because index.ts
+// imports typebox / the pi-coding-agent package, which are peer dependencies of
+// this repo with no node_modules installed here; importing ./index.ts would fail
+// before any assertion ran.
+const supportedFormats =
+  "Supported formats: PNG / JPEG / GIF / WebP (still images; animated WebP is not supported)";
+const sizeLimit = "Each side must be at most 8192px; larger images are rejected without resizing";
+const dataUri = "data URI";
+
+/** Count non-overlapping occurrences of `needle` in `haystack`. */
+function countOccurrences(haystack: string, needle: string): number {
+  let count = 0;
+  for (let i = haystack.indexOf(needle); i >= 0; i = haystack.indexOf(needle, i + needle.length)) {
+    count++;
+  }
+  return count;
+}
+
+test("index.ts image parameters state the supported formats and the per-side 8192px limit", () => {
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "index.ts"), "utf-8");
+
+  const params: { name: string; wantsDataUri: boolean }[] = [
+    { name: "image_path_a", wantsDataUri: false },
+    { name: "image_path_b", wantsDataUri: false },
+    { name: "image_a_base64", wantsDataUri: true },
+    { name: "image_b_base64", wantsDataUri: true },
+  ];
+
+  // 1200 characters comfortably covers one parameter's declaration and its
+  // description, but it also spills into the following parameters, so a plain
+  // slice.includes() could be satisfied by a neighbour's sentence. The
+  // exact-count assertions below (one copy per parameter) are what make
+  // borrowing impossible.
+  for (const { name, wantsDataUri } of params) {
+    const marker = `${name}: Type.Optional(`;
+    const start = source.indexOf(marker);
+    assert.ok(start >= 0, `${name} must be declared as ${name}: Type.Optional(`);
+    const slice = source.slice(start, start + 1200);
+    const wants = wantsDataUri ? [supportedFormats, sizeLimit, dataUri] : [supportedFormats, sizeLimit];
+    for (const want of wants) {
+      assert.ok(slice.includes(want), `${name} must state ${JSON.stringify(want)}`);
+    }
+  }
+
+  assert.equal(countOccurrences(source, supportedFormats), 4, "each image parameter needs its own formats sentence");
+  assert.equal(countOccurrences(source, sizeLimit), 4, "each image parameter needs its own size-limit sentence");
 });
 
 test("times out and kills the child when the server never replies", async () => {
