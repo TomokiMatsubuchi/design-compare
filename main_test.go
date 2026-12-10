@@ -7295,7 +7295,7 @@ func TestTypedArgHelpers(t *testing.T) {
 
 	// Issue #638: float64 の小数は切り捨てず integer エラーにする。整数値の float64 と数字文字列は現状維持。
 	t.Run("intArg rejects non-integer floats", func(t *testing.T) {
-		for _, val := range []any{-0.5, 2.9, 1.1, -2.7, 2.5, 1e30, -1e30} {
+		for _, val := range []any{-0.5, 2.9, 1.1, -2.7, 2.5, 1e30, -1e30, 1e300} {
 			req := reqWithArgs(map[string]any{"max_diff_pixels": val})
 			_, err := intArg(req, "max_diff_pixels", 0)
 			if err == nil {
@@ -7304,6 +7304,18 @@ func TestTypedArgHelpers(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), "argument 'max_diff_pixels' must be an integer") {
 				t.Errorf("max_diff_pixels=%#v: got %q", val, err.Error())
+			}
+		}
+		// Issue #931: max_details も同じく小数を切り捨てず integer エラーにする。
+		for _, val := range []any{2.5, 1e300} {
+			req := reqWithArgs(map[string]any{"max_details": val})
+			_, err := intArg(req, "max_details", 0)
+			if err == nil {
+				t.Errorf("expected error for max_details=%#v", val)
+				continue
+			}
+			if !strings.Contains(err.Error(), "argument 'max_details' must be an integer") {
+				t.Errorf("max_details=%#v: got %q", val, err.Error())
 			}
 		}
 		// エラーメッセージに受け取った値が含まれること (Issue #898)。
@@ -7355,6 +7367,8 @@ func TestTypedArgHelpers(t *testing.T) {
 			{"max_diff_pixels", "Inf"},
 			{"max_diff_pixels", math.NaN()},
 			{"max_diff_pixels", math.Inf(1)},
+			{"max_details", math.NaN()},
+			{"max_details", math.Inf(1)},
 		}
 		for _, tc := range cases {
 			req := reqWithArgs(map[string]any{tc.key: tc.val})
@@ -7362,7 +7376,7 @@ func TestTypedArgHelpers(t *testing.T) {
 			switch tc.key {
 			case "threshold", "min_match", "viewport_width":
 				_, err = floatArg(req, tc.key, 0)
-			case "max_diff_pixels":
+			case "max_diff_pixels", "max_details":
 				_, err = intArg(req, tc.key, 0)
 			}
 			if err == nil {
@@ -8128,6 +8142,27 @@ func TestModeParamSupportMatchesToolSchema(t *testing.T) {
 	for key := range modeParamSupport {
 		if _, ok := props[key]; !ok {
 			t.Errorf("modeParamSupport key %q is not in tool schema Properties", key)
+		}
+	}
+}
+
+// TestIntegerParamsSchemaType は Issue #931: max_details / max_diff_pixels が
+// integer 型で宣言され、小数を送れないスキーマであることを固定する。
+func TestIntegerParamsSchemaType(t *testing.T) {
+	props := newCompareDesignTool().InputSchema.Properties
+	for _, param := range []string{"max_details", "max_diff_pixels"} {
+		raw, ok := props[param]
+		if !ok {
+			t.Errorf("InputSchema.Properties missing %q", param)
+			continue
+		}
+		schema, ok := raw.(map[string]any)
+		if !ok {
+			t.Errorf("InputSchema.Properties[%q] has type %T, want map[string]any", param, raw)
+			continue
+		}
+		if got := schema["type"]; got != "integer" {
+			t.Errorf("InputSchema.Properties[%q][\"type\"] = %v, want \"integer\"", param, got)
 		}
 	}
 }
