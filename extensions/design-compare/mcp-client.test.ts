@@ -169,6 +169,18 @@ test("index.ts image parameters state the supported formats and the per-side 819
   assert.equal(countOccurrences(source, sizeLimit), 4, "each image parameter needs its own size-limit sentence");
 });
 
+test("index.ts integer parameters are declared as Type.Integer", () => {
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "index.ts"), "utf-8");
+  for (const name of ["max_details", "max_diff_pixels"]) {
+    const marker = `${name}: Type.Optional(`;
+    const start = source.indexOf(marker);
+    assert.ok(start >= 0, `${name} must be declared as ${name}: Type.Optional(`);
+    const slice = source.slice(start, start + 200);
+    assert.ok(slice.includes("Type.Integer("), `${name} must use Type.Integer`);
+    assert.ok(!slice.includes("Type.Number("), `${name} must not use Type.Number`);
+  }
+});
+
 test("times out and kills the child when the server never replies", async () => {
   await assert.rejects(
     callCompareDesign({ binaryPath: hangingServer, args: { mode: "layout_tree" }, cwd: workDir, timeoutMs: 400 }),

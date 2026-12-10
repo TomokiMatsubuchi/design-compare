@@ -154,7 +154,7 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
         }),
       ),
       max_details: Type.Optional(
-        Type.Number({
+        Type.Integer({
           description:
             "For 'layout_tree' and 'layout_integrity' modes: maximum number of detail lines to return (default 0 = unlimited). When greater than 0, the leading lines (summary first) are kept up to this count and a final omit line is appended ('... and N more details omitted'). In 'layout_tree', mismatched_pairs / mismatched_nodes / extra_web_nodes are also truncated to the same cap with mismatched_pairs_omitted / extra_web_nodes_omitted reporting how many were dropped (ignored_nodes is not truncated so it stays aligned with ignored_count). Useful to keep large layout comparisons from flooding the MCP client context. In 'layout_integrity', 'details' and 'issues' are truncated to the same cap with issues_omitted reporting how many issues were dropped; 'issue_count' stays the full count so pass/fail and total size remain visible.",
         }),
@@ -176,7 +176,7 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
         }),
       ),
       max_diff_pixels: Type.Optional(
-        Type.Number({
+        Type.Integer({
           description: "Maximum differing pixels allowed in strict mode; default 0",
         }),
       ),
