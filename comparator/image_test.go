@@ -1055,7 +1055,7 @@ func TestCollectDiffRegions(t *testing.T) {
 		if len(got) != maxDiffRegions {
 			t.Fatalf("Expected %d regions, got %d: %v", maxDiffRegions, len(got), got)
 		}
-		// 11 孤立 + 1 大成分 = 12。応答側の diff_regions_total と同じ切り詰め前総数。
+		// 11 孤立 + 1 大成分 = 12。応答側の diff_region_count と同じ切り詰め前総数 (Issue #918)。
 		if total != 12 {
 			t.Fatalf("Expected total 12 before cap, got %d", total)
 		}
@@ -1117,10 +1117,9 @@ func TestRunPixelMatch_DiffRegions(t *testing.T) {
 	})
 }
 
-// TestRunPixelMatch_DiffRegionCapWarning は差分の連結成分が maxDiffRegions を
-// 超えたとき、warnings に切り捨て前の総数と上限を載せることを固定する
-// (Issue #858)。ちょうど上限以下のときは warnings を付けない。
-func TestRunPixelMatch_DiffRegionCapWarning(t *testing.T) {
+// TestRunPixelMatch_DiffRegionCount は切り詰め前の連結成分総数を返し、warnings には
+// 切り捨てを載せないことを検証する (Issue #918)。ちょうど上限以下のときも総数は返る。
+func TestRunPixelMatch_DiffRegionCount(t *testing.T) {
 	white := color.RGBA{255, 255, 255, 255}
 	black := color.RGBA{0, 0, 0, 255}
 	// 幅 40 の 1 行に孤立した黒ピクセルを n 個置く。4 近傍で連結しないため
@@ -1134,41 +1133,40 @@ func TestRunPixelMatch_DiffRegionCapWarning(t *testing.T) {
 		return img
 	}
 
-	t.Run("truncated_regions_warn_with_total", func(t *testing.T) {
-		_, _, _, _, _, _, regions, regionsTotal, warnings, err := RunPixelMatch(
-			encodePNGBytes(t, dottedImage(0)), encodePNGBytes(t, dottedImage(11)),
-			0.1, false, false, nil,
-		)
-		if err != nil {
-			t.Fatalf("RunPixelMatch failed: %v", err)
-		}
-		if len(regions) != maxDiffRegions {
-			t.Fatalf("Expected %d diff_regions after cap, got %d: %v", maxDiffRegions, len(regions), regions)
-		}
-		if regionsTotal != 11 {
-			t.Fatalf("Expected total 11 before cap, got %d", regionsTotal)
-		}
-		want := fmt.Sprintf("11 diff regions detected; diff_regions lists the top %d by diff pixel count", maxDiffRegions)
-		if len(warnings) != 1 || warnings[0] != want {
-			t.Fatalf("Expected warnings [%q], got %v", want, warnings)
-		}
-	})
-
-	t.Run("regions_at_cap_do_not_warn", func(t *testing.T) {
-		_, _, _, _, _, _, regions, regionsTotal, warnings, err := RunPixelMatch(
-			encodePNGBytes(t, dottedImage(0)), encodePNGBytes(t, dottedImage(maxDiffRegions)),
-			0.1, false, false, nil,
-		)
-		if err != nil {
-			t.Fatalf("RunPixelMatch failed: %v", err)
-		}
-		if len(regions) != maxDiffRegions || regionsTotal != maxDiffRegions {
-			t.Fatalf("Expected %d regions without truncation, got %d (total %d)", maxDiffRegions, len(regions), regionsTotal)
-		}
-		if len(warnings) != 0 {
-			t.Errorf("Expected no warnings when nothing is truncated, got %v", warnings)
-		}
-	})
+	tests := []struct {
+		name string
+		dots int
+		want int
+	}{
+		{"truncated_returns_total_before_cap", 11, 11},
+		{"at_cap_returns_total_equal_to_shown", maxDiffRegions, maxDiffRegions},
+		{"below_cap_returns_total", 1, 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, _, _, _, _, regions, regionsTotal, warnings, err := RunPixelMatch(
+				encodePNGBytes(t, dottedImage(0)), encodePNGBytes(t, dottedImage(tc.dots)),
+				0.1, false, false, nil,
+			)
+			if err != nil {
+				t.Fatalf("RunPixelMatch failed: %v", err)
+			}
+			wantShown := tc.dots
+			if wantShown > maxDiffRegions {
+				wantShown = maxDiffRegions
+			}
+			if len(regions) != wantShown {
+				t.Fatalf("Expected %d diff_regions, got %d: %v", wantShown, len(regions), regions)
+			}
+			if regionsTotal != tc.want {
+				t.Fatalf("Expected total %d before cap, got %d", tc.want, regionsTotal)
+			}
+			// 切り捨ては warnings に載せない (Issue #918)。warnings は空のまま。
+			if len(warnings) != 0 {
+				t.Errorf("Expected no warnings for diff region count, got %v", warnings)
+			}
+		})
+	}
 }
 
 // TestRunPixelMatch_PreDecodeSizeLimit verifies that IHDR-declared oversized

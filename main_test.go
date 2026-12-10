@@ -4662,14 +4662,18 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		if regionOff["diff_pixels"] != float64(10000) {
 			t.Errorf("Expected diff_pixels=10000 with generate_diff=false, got %v", regionOff["diff_pixels"])
 		}
+		// 切り詰めなしでも総数を diff_region_count として返す (Issue #918)。
+		if got := result["diff_region_count"]; got != float64(1) {
+			t.Errorf("diff_region_count=%v, want 1", got)
+		}
 		if _, ok := result["diff_regions_total"]; ok {
-			t.Errorf("diff_regions_total should be omitted when not truncated, got %v", result["diff_regions_total"])
+			t.Errorf("diff_regions_total should no longer be returned, got %v", result["diff_regions_total"])
 		}
 	})
 
-	// Issue #573: 11 連結成分の差分は diff_regions を 10 件に切り詰め、
-	// 切り詰め前総数を diff_regions_total で通知する。
-	t.Run("StrictMode_DiffRegionsTotal_WhenTruncated", func(t *testing.T) {
+	// Issue #918: 11 連結成分の差分は diff_regions を 10 件に切り詰め、
+	// 切り詰め前総数を diff_region_count で通知する (warnings には載せない)。
+	t.Run("StrictMode_DiffRegionCount_WhenTruncated", func(t *testing.T) {
 		white := color.RGBA{255, 255, 255, 255}
 		black := color.RGBA{0, 0, 0, 255}
 		imgWhite := generateSolidImage(40, 4, white)
@@ -4701,17 +4705,15 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		if !ok || len(raw) != 10 {
 			t.Fatalf("Expected 10 diff_regions after cap, got %v", result["diff_regions"])
 		}
-		if got := result["diff_regions_total"]; got != float64(11) {
-			t.Errorf("diff_regions_total=%v, want 11", got)
+		if got := result["diff_region_count"]; got != float64(11) {
+			t.Errorf("diff_region_count=%v, want 11 (len(diff_regions) < count indicates truncation)", got)
 		}
-		// 切り捨ては warnings でも知らせる (Issue #858)。
-		warns, ok := result["warnings"].([]interface{})
-		if !ok || len(warns) != 1 {
-			t.Fatalf("Expected 1 warning for capped diff_regions, got %v", result["warnings"])
+		if _, ok := result["diff_regions_total"]; ok {
+			t.Errorf("diff_regions_total should no longer be returned, got %v", result["diff_regions_total"])
 		}
-		wantWarning := fmt.Sprintf("11 diff regions detected; diff_regions lists the top %d by diff pixel count", 10)
-		if warns[0] != wantWarning {
-			t.Errorf("warnings[0]=%v, want %q", warns[0], wantWarning)
+		// 切り捨ては warnings に載せない (Issue #918): warnings は空で省略される。
+		if _, ok := result["warnings"]; ok {
+			t.Errorf("warnings should be omitted for capped diff_regions, got %v", result["warnings"])
 		}
 	})
 
