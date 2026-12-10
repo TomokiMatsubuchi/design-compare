@@ -712,7 +712,7 @@ func IsJSONObjectPayload(s string) bool {
 	return json.Unmarshal([]byte(s), &obj) == nil
 }
 
-// zeroGeometryWarningIfMajority は Figma / Web のいずれかで、幅・高さがともに 0 の
+// zeroGeometryWarningIfMajority は Figma / Web のいずれかで、幅または高さが 0 の
 // ノードが過半数（半数超）なら、その側のキー名を案内する警告文を返す。
 // 両側とも過半数なら Figma 側を優先する（Figma が比較の基準側）。
 // 空配列は分母が無いので対象外。
@@ -732,7 +732,7 @@ func majorityZeroFigmaGeometry(nodes []FigmaNode) bool {
 	}
 	var zeros int
 	for _, n := range nodes {
-		if n.W == 0 && n.H == 0 {
+		if n.W == 0 || n.H == 0 {
 			zeros++
 		}
 	}
@@ -745,7 +745,7 @@ func majorityZeroWebGeometry(nodes []WebNode) bool {
 	}
 	var zeros int
 	for _, n := range nodes {
-		if n.W == 0 && n.H == 0 {
+		if n.W == 0 || n.H == 0 {
 			zeros++
 		}
 	}
