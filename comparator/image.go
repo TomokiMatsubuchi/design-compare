@@ -231,8 +231,8 @@ func decodeImageError(what string, err error) error {
 // を返し、8 番目に切り詰め前の総数を返す (generateDiff の真偽に依らない)。
 // 9 番目は warnings。diffCount==0 かつマスク後の両画像が単色ベタ塗りのとき、
 // 空洞比較の可能性を status / match_rate は変えずに通知する (Issue #227)。
-// 連結成分が maxDiffRegions を超えて切り捨てられたときも、総数を warnings で
-// 知らせる (Issue #858)。
+// 切り捨てられたかどうかは切り詰め前の総数 (8 番目) で知らせる (Issue #918)。
+// warnings には載せない (SKILL.md が「空でない間は検証未完了」と扱うため)。
 func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff, includeAA bool, ignoreRegions []Region) (float64, int, int, string, []string, string, []DiffRegion, int, []string, error) {
 	if err := ValidateImageSizeLimit(imgABytes, "design image"); err != nil {
 		return 0, 0, 0, "", nil, "", nil, 0, nil, err
@@ -325,11 +325,6 @@ func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff,
 	var regionsTotal int
 	if diffCount > 0 {
 		regions, regionsTotal = collectDiffRegions(diffImg)
-		// diff_regions が上限で切り捨てられた事実を呼び出し側へ知らせる (Issue #858)。
-		// 10 件を全件と誤認して残りの崩れを見落とさないよう、warnings にも総数を載せる。
-		if regionsTotal > len(regions) {
-			warnings = append(warnings, fmt.Sprintf("%d diff regions detected; diff_regions lists the top %d by diff pixel count", regionsTotal, maxDiffRegions))
-		}
 	}
 
 	if !generateDiff {
