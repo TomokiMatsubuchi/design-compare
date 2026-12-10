@@ -2905,8 +2905,44 @@ func TestVRTUnifiedCompare(t *testing.T) {
 				t.Fatal("expected IsError for mistyped width/height keys")
 			}
 			got := res.Content[0].(mcp.TextContent).Text
-			if !strings.Contains(got, "missing required field 'w'") {
+			if !strings.Contains(got, "Layout integrity mode input error: Web layout node at index 0 is missing required field 'w'") {
 				t.Fatalf("error text=%q", got)
+			}
+		})
+
+		// layout_tree と同じ parseWebLayoutNodes 検証を通り、ラップ文言も
+		// "Layout integrity mode input error:" に揃う（Issue #921）。
+		t.Run("InvalidWebLayout_InputError", func(t *testing.T) {
+			cases := []struct{ name, webLayout, want string }{
+				{"null_element", `[null,{"selector":"#ok","x":0,"y":0,"w":100,"h":50}]`, "Layout integrity mode input error: failed to parse Web layout JSON: element at index 0 is null"},
+				{"empty_selector", `[{"selector":"","x":0,"y":0,"w":100,"h":50}]`, "Layout integrity mode input error: Web layout node at index 0 has empty required field 'selector'"},
+				{"missing_w", `[{"selector":"#a","x":0,"y":0,"h":50}]`, "Layout integrity mode input error: Web layout node at index 0 is missing required field 'w'"},
+			}
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					req := mcp.CallToolRequest{
+						Params: mcp.CallToolParams{
+							Arguments: map[string]any{
+								"mode":       "layout_integrity",
+								"web_layout": tc.webLayout,
+							},
+						},
+					}
+					res, err := compareDesignHandler(context.Background(), req)
+					if err != nil {
+						t.Fatalf("handler failed: %v", err)
+					}
+					if !res.IsError {
+						t.Fatal("expected IsError for invalid web layout")
+					}
+					got := res.Content[0].(mcp.TextContent).Text
+					if !strings.HasPrefix(got, tc.want) {
+						t.Fatalf("error text=%q, want prefix %q", got, tc.want)
+					}
+					if n := strings.Count(got, "failed to parse Web layout JSON:"); tc.name == "null_element" && n != 1 {
+						t.Fatalf("failed-to-parse prefix count=%d, got=%q", n, got)
+					}
+				})
 			}
 		})
 
