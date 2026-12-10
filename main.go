@@ -1243,10 +1243,14 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
-		viewportW, viewportH, err := comparator.ViewportSizeForPreset(preset)
+		presetW, presetH, err := comparator.ViewportSizeForPreset(preset)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
+		// presetW/presetH は上書き前のプリセットサイズ。viewport_width/
+		// viewport_height の明示指定で上書きした後の実効サイズと一致するかで
+		// viewport_preset のエコー可否を判定する (Issue #923)。
+		viewportW, viewportH := presetW, presetH
 		if _, ok := args["viewport_width"]; ok {
 			// 変換不能な値はサイレントに 0 へ落とさずエラーにする (floatArg, Issue #188)
 			viewportW, err = floatArg(request, "viewport_width", viewportW)
@@ -1314,14 +1318,17 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			"ignored_count":        integrityResult.IgnoredCount,
 		}
 		// 呼び出し側がどのプリセットで検査したかを応答だけで検証できるよう、
-		// 未指定時も既定名 ipad_portrait をエコーする (Issue #825)。
-		// viewport_width / viewport_height の明示上書きはプリセット名を変えない
-		// (実効サイズは viewport_width / viewport_height 側で確認する)。
-		resolvedPreset := preset
+		// 実効ビューポートがプリセットと完全一致するときだけエコーする。
+		// viewport_width / viewport_height で異なるサイズに上書きした場合は、
+		// 実際の検査サイズと食い違うプリセット名を残さない (Issue #923)。
+		// ViewportSizeForPreset は前後空白を無視するため、エコーも TrimSpace 済みの名前にする。
+		resolvedPreset := strings.TrimSpace(preset)
 		if resolvedPreset == "" {
 			resolvedPreset = comparator.ViewportPresetIPadPortrait
 		}
-		responseMap["viewport_preset"] = resolvedPreset
+		if integrityResult.ViewportWidth == presetW && integrityResult.ViewportHeight == presetH {
+			responseMap["viewport_preset"] = resolvedPreset
+		}
 		// ignore_nodes / ignore_region で実際に除外したノード（過剰一致の検証用）。
 		// layout_tree と同様、非空時のみ返す。
 		if len(integrityResult.IgnoredNodes) > 0 {

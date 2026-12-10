@@ -2430,9 +2430,116 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			if result["status"] != "mismatch" {
 				t.Fatalf("got %#v", result)
 			}
-			// 実寸を上書きしてもプリセット名は既定のまま (Issue #825)。
-			if result["viewport_preset"] != "ipad_portrait" {
-				t.Errorf("preset echo=%v, want ipad_portrait", result["viewport_preset"])
+			// 実効サイズ (1024x768) が既定プリセット (768x1024) と一致しないため
+			// viewport_preset は含めない (Issue #923)。
+			if _, ok := result["viewport_preset"]; ok {
+				t.Errorf("viewport_preset should be omitted when effective size differs from preset: %v", result["viewport_preset"])
+			}
+		})
+
+		t.Run("PresetLandscapeWithHeightOverride_OmitsPreset", func(t *testing.T) {
+			req := mcp.CallToolRequest{
+				Params: mcp.CallToolParams{
+					Arguments: map[string]any{
+						"mode":            "layout_integrity",
+						"web_layout":      inBounds,
+						"viewport_preset": "ipad_landscape",
+						"viewport_height": 900.0,
+					},
+				},
+			}
+			res, err := compareDesignHandler(context.Background(), req)
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			if res.IsError {
+				t.Fatalf("unexpected error: %s", res.Content[0].(mcp.TextContent).Text)
+			}
+			var result map[string]interface{}
+			json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+			if result["viewport_width"] != float64(1024) || result["viewport_height"] != float64(900) {
+				t.Errorf("effective size got %v x %v, want 1024x900", result["viewport_width"], result["viewport_height"])
+			}
+			if _, ok := result["viewport_preset"]; ok {
+				t.Errorf("viewport_preset should be omitted when height overrides preset: %v", result["viewport_preset"])
+			}
+		})
+
+		t.Run("PresetLandscapeWithWidthOverride_OmitsPreset", func(t *testing.T) {
+			req := mcp.CallToolRequest{
+				Params: mcp.CallToolParams{
+					Arguments: map[string]any{
+						"mode":            "layout_integrity",
+						"web_layout":      inBounds,
+						"viewport_preset": "ipad_landscape",
+						"viewport_width":  800.0,
+					},
+				},
+			}
+			res, err := compareDesignHandler(context.Background(), req)
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			if res.IsError {
+				t.Fatalf("unexpected error: %s", res.Content[0].(mcp.TextContent).Text)
+			}
+			var result map[string]interface{}
+			json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+			if result["viewport_width"] != float64(800) || result["viewport_height"] != float64(768) {
+				t.Errorf("effective size got %v x %v, want 800x768", result["viewport_width"], result["viewport_height"])
+			}
+			if _, ok := result["viewport_preset"]; ok {
+				t.Errorf("viewport_preset should be omitted when width overrides preset: %v", result["viewport_preset"])
+			}
+		})
+
+		t.Run("PresetWithSameSizeOverride_EchoesPreset", func(t *testing.T) {
+			req := mcp.CallToolRequest{
+				Params: mcp.CallToolParams{
+					Arguments: map[string]any{
+						"mode":            "layout_integrity",
+						"web_layout":      inBounds,
+						"viewport_preset": "ipad_landscape",
+						"viewport_width":  1024.0,
+						"viewport_height": 768.0,
+					},
+				},
+			}
+			res, err := compareDesignHandler(context.Background(), req)
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			if res.IsError {
+				t.Fatalf("unexpected error: %s", res.Content[0].(mcp.TextContent).Text)
+			}
+			var result map[string]interface{}
+			json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+			if result["viewport_preset"] != "ipad_landscape" {
+				t.Errorf("preset echo=%v, want ipad_landscape when override matches preset size", result["viewport_preset"])
+			}
+		})
+
+		t.Run("PresetWithWhitespace_EchoesTrimmedName", func(t *testing.T) {
+			req := mcp.CallToolRequest{
+				Params: mcp.CallToolParams{
+					Arguments: map[string]any{
+						"mode":            "layout_integrity",
+						"web_layout":      inBounds,
+						"viewport_preset": " ipad_landscape ",
+					},
+				},
+			}
+			res, err := compareDesignHandler(context.Background(), req)
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			if res.IsError {
+				t.Fatalf("unexpected error: %s", res.Content[0].(mcp.TextContent).Text)
+			}
+			var result map[string]interface{}
+			json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+			if result["viewport_preset"] != "ipad_landscape" {
+				t.Errorf("preset echo=%q, want trimmed ipad_landscape", result["viewport_preset"])
 			}
 		})
 
