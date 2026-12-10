@@ -956,6 +956,48 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 			t.Errorf("Expected no warning when zeros are not a majority, got %q", result.ZeroGeometryWarning)
 		}
 	})
+
+	t.Run("majority_only_height_zero_warns_status_unchanged", func(t *testing.T) {
+		// w だけ非 0（h=0）のノードが過半数でも警告する。両側とも同じジオメトリなら
+		// h の次元は差分 0 で success / 100% のままだが、検証できていない次元がある
+		// ことを zero_geometry_warning で通知する（status / match_rate は変えない）。
+		figmaJSON := `[{"id":"1","name":"header","x":0,"y":0,"w":1000,"h":0}]`
+		webJSON := `[{"selector":"#header","x":0,"y":0,"w":1000,"h":0}]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.Status != "success" {
+			t.Errorf("Expected status 'success' (non-destructive), got '%s'", result.Status)
+		}
+		if result.MatchRate != 100.0 {
+			t.Errorf("Expected match_rate 100%% (identical one-zero geometry still matches), got %.1f%%", result.MatchRate)
+		}
+		if result.ZeroGeometryWarning != wantWarning {
+			t.Errorf("Expected ZeroGeometryWarning=%q for h-only-zero majority, got %q", wantWarning, result.ZeroGeometryWarning)
+		}
+	})
+
+	t.Run("majority_only_width_zero_warns_status_unchanged", func(t *testing.T) {
+		// h だけ非 0（w=0）のノードが過半数のケース。上の h=0 ケースと対になる。
+		figmaJSON := `[{"id":"1","name":"header","x":0,"y":0,"w":0,"h":100}]`
+		webJSON := `[{"selector":"#header","x":0,"y":0,"w":0,"h":100}]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.Status != "success" {
+			t.Errorf("Expected status 'success' (non-destructive), got '%s'", result.Status)
+		}
+		if result.MatchRate != 100.0 {
+			t.Errorf("Expected match_rate 100%% (identical one-zero geometry still matches), got %.1f%%", result.MatchRate)
+		}
+		if result.ZeroGeometryWarning != wantWarning {
+			t.Errorf("Expected ZeroGeometryWarning=%q for w-only-zero majority, got %q", wantWarning, result.ZeroGeometryWarning)
+		}
+	})
 }
 
 // TestLayoutTree_RequiredFieldsValidation verifies that layout_tree input

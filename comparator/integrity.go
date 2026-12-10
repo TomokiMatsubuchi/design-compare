@@ -87,7 +87,7 @@ type LayoutIntegrityResult struct {
 	// SkippedZeroGeometry は w/h が 0 以下のため checkable から外したノード数。
 	// 一部だけ零サイズのときも件数を返し、success を「全要素検査済み」と誤認させない（Issue #555）。
 	SkippedZeroGeometry int `json:"skipped_zero_geometry,omitempty"`
-	// ZeroGeometryWarning は ignore 後の Web ノードのうち過半数が明示的な w=h=0 のとき
+	// ZeroGeometryWarning は ignore 後の Web ノードのうち過半数が明示的な w=0 または h=0 のとき
 	// 付ける誤用検出（status / issue_count は変えない。layout_tree の同名フィールドと同方針。Issue #498）。
 	ZeroGeometryWarning string `json:"zero_geometry_warning,omitempty"`
 }
