@@ -1293,7 +1293,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 
 		integrityResult, err := comparator.CheckLayoutIntegrity(webLayout, viewportW, viewportH, ignoreList, ignoreRegions)
 		if err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("Layout integrity check failed: %v", err)), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Layout integrity mode input error: %v", err)), nil
 		}
 		// details / issues を同じ max_details で切り詰める（issue_count は総数のまま）。
 		// details は layout_tree と同じ LimitLayoutTreeDetails（Issue #629）。
