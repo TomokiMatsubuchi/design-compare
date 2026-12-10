@@ -859,7 +859,9 @@ func TestLayoutTree_IgnoredParentKeepsRelativeCoords(t *testing.T) {
 func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 	const tolerance = 0.15
 	const passRate = 98.0
-	wantWarning := `Most nodes have zero width/height; check the layout JSON keys are {"id","name","x","y","w","h","parent"}`
+	wantFigmaWarning := `Most Figma nodes have zero width/height; check the layout JSON keys are {"id","name","x","y","w","h","parent"}`
+	wantWebWarning := `Most Web nodes have zero width/height; check the layout JSON keys are {"selector","x","y","w","h","parent"}`
+	wantBothWarning := wantFigmaWarning + " " + wantWebWarning
 
 	t.Run("majority_explicit_zero_warn_status_unchanged", func(t *testing.T) {
 		figmaJSON := `[
@@ -881,8 +883,8 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 		if result.MatchRate != 100.0 {
 			t.Errorf("Expected match_rate 100%% (all-zero geometry still matches), got %.1f%%", result.MatchRate)
 		}
-		if result.ZeroGeometryWarning != wantWarning {
-			t.Errorf("Expected ZeroGeometryWarning=%q, got %q", wantWarning, result.ZeroGeometryWarning)
+		if result.ZeroGeometryWarning != wantBothWarning {
+			t.Errorf("Expected ZeroGeometryWarning=%q, got %q", wantBothWarning, result.ZeroGeometryWarning)
 		}
 	})
 
@@ -902,14 +904,33 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
-		wantWeb := `Most nodes have zero width/height; check the Web layout JSON keys are {"selector","x","y","w","h","parent"}`
+		wantWeb := wantWebWarning
 		if result.ZeroGeometryWarning != wantWeb {
 			t.Errorf("Expected ZeroGeometryWarning=%q, got %q", wantWeb, result.ZeroGeometryWarning)
 		}
 	})
 
-	t.Run("both_sides_zero_prefers_figma_keys", func(t *testing.T) {
-		// 両側とも過半数ゼロなら Figma 側のキー名を先に案内する。
+	t.Run("figma_only_zero_warns_figma_keys", func(t *testing.T) {
+		figmaJSON := `[
+			{"id":"1","name":"header","x":0,"y":0,"w":0,"h":0},
+			{"id":"2","name":"logo","x":10,"y":10,"w":0,"h":0,"parent":"1"}
+		]`
+		webJSON := `[
+			{"selector":"#header","x":0,"y":0,"w":1000,"h":100},
+			{"selector":".logo","x":10,"y":10,"w":100,"h":80,"parent":"#header"}
+		]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.ZeroGeometryWarning != wantFigmaWarning {
+			t.Errorf("Expected ZeroGeometryWarning=%q, got %q", wantFigmaWarning, result.ZeroGeometryWarning)
+		}
+	})
+
+	t.Run("both_sides_zero_warns_both_keys", func(t *testing.T) {
+		// 両側とも過半数ゼロなら Figma と Web 両方のキー名を案内する。
 		figmaJSON := `[{"id":"1","name":"header","x":0,"y":0,"w":0,"h":0}]`
 		webJSON := `[{"selector":"#header","x":0,"y":0,"w":0,"h":0}]`
 
@@ -917,8 +938,8 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
-		if result.ZeroGeometryWarning != wantWarning {
-			t.Errorf("Expected ZeroGeometryWarning=%q, got %q", wantWarning, result.ZeroGeometryWarning)
+		if result.ZeroGeometryWarning != wantBothWarning {
+			t.Errorf("Expected ZeroGeometryWarning=%q, got %q", wantBothWarning, result.ZeroGeometryWarning)
 		}
 	})
 
@@ -974,8 +995,8 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 		if result.MatchRate != 100.0 {
 			t.Errorf("Expected match_rate 100%% (identical one-zero geometry still matches), got %.1f%%", result.MatchRate)
 		}
-		if result.ZeroGeometryWarning != wantWarning {
-			t.Errorf("Expected ZeroGeometryWarning=%q for h-only-zero majority, got %q", wantWarning, result.ZeroGeometryWarning)
+		if result.ZeroGeometryWarning != wantBothWarning {
+			t.Errorf("Expected ZeroGeometryWarning=%q for h-only-zero majority, got %q", wantBothWarning, result.ZeroGeometryWarning)
 		}
 	})
 
@@ -994,8 +1015,8 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 		if result.MatchRate != 100.0 {
 			t.Errorf("Expected match_rate 100%% (identical one-zero geometry still matches), got %.1f%%", result.MatchRate)
 		}
-		if result.ZeroGeometryWarning != wantWarning {
-			t.Errorf("Expected ZeroGeometryWarning=%q for w-only-zero majority, got %q", wantWarning, result.ZeroGeometryWarning)
+		if result.ZeroGeometryWarning != wantBothWarning {
+			t.Errorf("Expected ZeroGeometryWarning=%q for w-only-zero majority, got %q", wantBothWarning, result.ZeroGeometryWarning)
 		}
 	})
 }
