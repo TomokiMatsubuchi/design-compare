@@ -2410,6 +2410,95 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			}
 		})
 
+		t.Run("LandscapePresetWithSpaces_EchoesTrimmedName", func(t *testing.T) {
+			req := mcp.CallToolRequest{
+				Params: mcp.CallToolParams{
+					Arguments: map[string]any{
+						"mode":            "layout_integrity",
+						"web_layout":      overflow,
+						"viewport_preset": " ipad_landscape ",
+					},
+				},
+			}
+			res, err := compareDesignHandler(context.Background(), req)
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			if res.IsError {
+				t.Fatalf("unexpected error: %s", res.Content[0].(mcp.TextContent).Text)
+			}
+			var result map[string]interface{}
+			json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+			if result["viewport_preset"] != "ipad_landscape" {
+				t.Errorf("preset echo=%v, want trimmed ipad_landscape", result["viewport_preset"])
+			}
+		})
+
+		t.Run("LandscapePreset_Overridden_OmitsPreset", func(t *testing.T) {
+			for _, tc := range []struct {
+				name  string
+				args  map[string]any
+				wantW float64
+				wantH float64
+			}{
+				{"height_override", map[string]any{"viewport_height": 900.0}, 1024.0, 900.0},
+				{"width_override", map[string]any{"viewport_width": 1200.0}, 1200.0, 768.0},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					args := map[string]any{
+						"mode":            "layout_integrity",
+						"web_layout":      overflow,
+						"viewport_preset": "ipad_landscape",
+					}
+					for k, v := range tc.args {
+						args[k] = v
+					}
+					req := mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: args}}
+					res, err := compareDesignHandler(context.Background(), req)
+					if err != nil {
+						t.Fatalf("handler failed: %v", err)
+					}
+					if res.IsError {
+						t.Fatalf("unexpected error: %s", res.Content[0].(mcp.TextContent).Text)
+					}
+					var result map[string]interface{}
+					json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+					if result["viewport_width"] != tc.wantW || result["viewport_height"] != tc.wantH {
+						t.Errorf("effective size got %v x %v, want %v x %v", result["viewport_width"], result["viewport_height"], tc.wantW, tc.wantH)
+					}
+					if _, ok := result["viewport_preset"]; ok {
+						t.Errorf("viewport_preset should be omitted when explicit size differs from preset: %v", result["viewport_preset"])
+					}
+				})
+			}
+		})
+
+		t.Run("LandscapePreset_ExactOverride_EchoesPreset", func(t *testing.T) {
+			req := mcp.CallToolRequest{
+				Params: mcp.CallToolParams{
+					Arguments: map[string]any{
+						"mode":            "layout_integrity",
+						"web_layout":      overflow,
+						"viewport_preset": "ipad_landscape",
+						"viewport_width":  1024.0,
+						"viewport_height": 768.0,
+					},
+				},
+			}
+			res, err := compareDesignHandler(context.Background(), req)
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			if res.IsError {
+				t.Fatalf("unexpected error: %s", res.Content[0].(mcp.TextContent).Text)
+			}
+			var result map[string]interface{}
+			json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+			if result["viewport_preset"] != "ipad_landscape" {
+				t.Errorf("preset echo=%v, want ipad_landscape when explicit size exactly matches preset", result["viewport_preset"])
+			}
+		})
+
 		t.Run("Wide1100_Mismatch_Landscape", func(t *testing.T) {
 			req := mcp.CallToolRequest{
 				Params: mcp.CallToolParams{
@@ -2430,9 +2519,10 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			if result["status"] != "mismatch" {
 				t.Fatalf("got %#v", result)
 			}
-			// 実寸を上書きしてもプリセット名は既定のまま (Issue #825)。
-			if result["viewport_preset"] != "ipad_portrait" {
-				t.Errorf("preset echo=%v, want ipad_portrait", result["viewport_preset"])
+			// プリセット未指定でも実効サイズが既定プリセットから変わる上書きでは
+			// プリセット名を含めない (Issue #923)。
+			if _, ok := result["viewport_preset"]; ok {
+				t.Errorf("viewport_preset should be omitted when explicit size differs from preset: %v", result["viewport_preset"])
 			}
 		})
 
