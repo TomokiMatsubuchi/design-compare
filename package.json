@@ -1,6 +1,6 @@
 {
   "name": "design-compare",
-  "version": "1.0.11",
+  "version": "1.0.12",
   "description": "Design comparison MCP server and Pi extension with structural, perceptual, strict, and iPad layout-integrity modes",
   "type": "module",
   "keywords": [
