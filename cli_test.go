@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"flag"
 	"image/color"
 	"io"
@@ -354,7 +356,7 @@ func TestRunCLIIgnoreNodesJSONArray(t *testing.T) {
 		"--figma-layout", figma,
 		"--web-layout", web,
 		"--ignore-nodes", `["ad", ".ad"]`,
-	}, &stdout, &stderr)
+	}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitSuccess {
 		t.Fatalf("exit=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
 	}
@@ -470,7 +472,7 @@ func TestRunCLIStrictMatchAndMismatch(t *testing.T) {
 		"--image-a", pathA,
 		"--image-b", pathB,
 		"--generate-diff=false",
-	}, &stdout, &stderr)
+	}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitSuccess {
 		t.Fatalf("match exit=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
 	}
@@ -489,7 +491,7 @@ func TestRunCLIStrictMatchAndMismatch(t *testing.T) {
 		"--image-a", pathA,
 		"--image-b", pathC,
 		"--generate-diff=false",
-	}, &stdout, &stderr)
+	}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitMismatch {
 		t.Fatalf("mismatch exit=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
 	}
@@ -513,7 +515,7 @@ func TestRunCLIDiffImageContent(t *testing.T) {
 	run := func(extra ...string) (int, string) {
 		args := []string{"--mode", "strict", "--image-a", pathA, "--image-b", pathB}
 		var stdout, stderr bytes.Buffer
-		code := runCLIWithIO(append(args, extra...), &stdout, &stderr)
+		code := runCLIWithIO(append(args, extra...), strings.NewReader(""), &stdout, &stderr)
 		return code, stdout.String()
 	}
 	codePlain, plain := run()
@@ -557,7 +559,7 @@ func TestRunCLILayoutTree(t *testing.T) {
 		"--mode", "layout_tree",
 		"--figma-layout-file", figmaPath,
 		"--web-layout-file", webPath,
-	}, &stdout, &stderr)
+	}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitSuccess {
 		t.Fatalf("exit=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
 	}
@@ -581,7 +583,7 @@ func TestRunCLILayoutTreeInline(t *testing.T) {
 		"--mode", "layout_tree",
 		"--figma-layout", figma,
 		"--web-layout", web,
-	}, &stdout, &stderr)
+	}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitSuccess {
 		t.Fatalf("inline layout exit=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
 	}
@@ -611,7 +613,7 @@ func TestRunCLILayoutInlineAndFileConflict(t *testing.T) {
 		"--figma-layout", figma,
 		"--figma-layout-file", figmaPath,
 		"--web-layout", web,
-	}, &stdout, &stderr)
+	}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitError {
 		t.Fatalf("expected exit 1 for inline+file, got %d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
 	}
@@ -626,7 +628,7 @@ func TestRunCLILayoutInlineAndFileConflict(t *testing.T) {
 
 func TestRunCLIErrorExit(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := runCLIWithIO([]string{"--mode", "strict"}, &stdout, &stderr)
+	code := runCLIWithIO([]string{"--mode", "strict"}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitError {
 		t.Fatalf("expected exit 1, got %d stderr=%s", code, stderr.String())
 	}
@@ -645,7 +647,7 @@ func TestRunCLIErrorExit(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = runCLIWithIO([]string{"--mode", "layout_integrity"}, &stdout, &stderr)
+	code = runCLIWithIO([]string{"--mode", "layout_integrity"}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitError {
 		t.Fatalf("layout_integrity without web layout: expected exit 1, got %d stderr=%s", code, stderr.String())
 	}
@@ -662,7 +664,7 @@ func TestRunCLIErrorExit(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = runCLIWithIO([]string{"--image-a", "a.png", "--image-b", "b.png"}, &stdout, &stderr)
+	code = runCLIWithIO([]string{"--image-a", "a.png", "--image-b", "b.png"}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitError {
 		t.Fatalf("missing --mode: expected exit 1, got %d stderr=%s", code, stderr.String())
 	}
@@ -775,7 +777,7 @@ func TestRunCLIParamHints(t *testing.T) {
 		"--figma-layout-file", figmaPath,
 		"--web-layout-file", webPath,
 		"--min-match", "90",
-	}, &stdout, &stderr)
+	}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitError {
 		t.Fatalf("layout_tree with --min-match: expected exit 1, got %d stderr=%s", code, stderr.String())
 	}
@@ -837,7 +839,7 @@ func TestRunCLINonFiniteNumericFlags(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			code := runCLIWithIO(tc.args, &stdout, &stderr)
+			code := runCLIWithIO(tc.args, strings.NewReader(""), &stdout, &stderr)
 			// exitMismatch でも exitSuccess でもなく、エラーとして止まること。
 			if code != exitError {
 				t.Fatalf("exit=%d, want %d (stderr=%s stdout=%s)", code, exitError, stderr.String(), stdout.String())
@@ -878,7 +880,7 @@ func TestWriteCLIParamHints(t *testing.T) {
 
 func TestRunCLIHelpStdout(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := runCLIWithIO([]string{"--help"}, &stdout, &stderr)
+	code := runCLIWithIO([]string{"--help"}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitSuccess {
 		t.Fatalf("expected exit 0 for --help, got %d", code)
 	}
@@ -894,7 +896,7 @@ func TestRunCLIHelpStdout(t *testing.T) {
 // 終了コード 0・stderr 空であることを固定する (Issue #657)。
 func TestRunCLIVersion(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := runCLIWithIO([]string{"--version"}, &stdout, &stderr)
+	code := runCLIWithIO([]string{"--version"}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitSuccess {
 		t.Fatalf("expected exit 0 for --version, got %d stderr=%s", code, stderr.String())
 	}
@@ -930,7 +932,7 @@ func TestVersionMatchesPackageJSON(t *testing.T) {
 
 func TestRunCLIUnknownFlagOnce(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := runCLIWithIO([]string{"--bogus"}, &stdout, &stderr)
+	code := runCLIWithIO([]string{"--bogus"}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitError {
 		t.Fatalf("expected exit 1, got %d stderr=%s", code, stderr.String())
 	}
@@ -973,7 +975,7 @@ func TestRunCLIDiffImageOut(t *testing.T) {
 		"--image-a", pathA,
 		"--image-b", pathB,
 		"--diff-image-out", outPath,
-	}, &stdout, &stderr)
+	}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitMismatch {
 		t.Fatalf("mismatch exit=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
 	}
@@ -1005,7 +1007,7 @@ func TestRunCLIDiffImageOut(t *testing.T) {
 		"--image-b", pathB,
 		"--generate-diff=false",
 		"--diff-image-out", skipPath,
-	}, &stdout, &stderr)
+	}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitMismatch {
 		t.Fatalf("empty diff exit=%d stderr=%s", code, stderr.String())
 	}
@@ -1024,7 +1026,7 @@ func TestRunCLIDiffImageOut(t *testing.T) {
 		"--image-a", pathA,
 		"--image-b", pathB,
 		"--diff-image-out", tmp,
-	}, &stdout, &stderr)
+	}, strings.NewReader(""), &stdout, &stderr)
 	if code != exitError {
 		t.Fatalf("write failure exit=%d stderr=%s", code, stderr.String())
 	}
@@ -1034,4 +1036,83 @@ func TestRunCLIDiffImageOut(t *testing.T) {
 	if stdout.Len() != 0 {
 		t.Errorf("stdout must be empty on write failure, got %q", stdout.String())
 	}
+}
+
+// failingReader は Read のたびにエラーを返す stdin 代替。
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) { return 0, errors.New("boom") }
+
+// TestRunCLIBase64FromStdin は --image-a-base64 / --image-b-base64 の値 "-"
+// が stdin の base64 へ置き換わり、両方 "-" のときはエラーになることを固定する
+// (Issue #932: 大きな base64 をシェル引数で渡すと execve の引数長上限に当たる)。
+func TestRunCLIBase64FromStdin(t *testing.T) {
+	tmp := t.TempDir()
+	pathA := saveTempImage(t, tmp, "a.png", generateSolidImage(8, 8, color.White))
+	pathB := saveTempImage(t, tmp, "b.png", generateSolidImage(8, 8, color.White))
+	payload := func(path string) string {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return base64.StdEncoding.EncodeToString(data)
+	}
+
+	runOK := func(name string, args []string, stdin io.Reader) {
+		t.Run(name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := runCLIWithIO(args, stdin, &stdout, &stderr)
+			if code != exitSuccess {
+				t.Fatalf("exit=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
+			}
+			var result map[string]any
+			if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
+				t.Fatalf("stdout is not JSON: %v\n%s", err, stdout.String())
+			}
+			if result["status"] != "success" {
+				t.Errorf("status=%v, want success", result["status"])
+			}
+		})
+	}
+	runOK("image_a_from_stdin", []string{
+		"--mode", "strict", "--image-a-base64", "-", "--image-b", pathB, "--generate-diff=false",
+	}, strings.NewReader(payload(pathA)))
+	runOK("image_b_from_stdin", []string{
+		"--mode", "strict", "--image-a", pathA, "--image-b-base64", "-", "--generate-diff=false",
+	}, strings.NewReader(payload(pathB)))
+
+	t.Run("both_from_stdin_is_rejected", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		code := runCLIWithIO([]string{
+			"--mode", "strict", "--image-a-base64", "-", "--image-b-base64", "-",
+		}, strings.NewReader(payload(pathA)), &stdout, &stderr)
+		if code != exitError {
+			t.Fatalf("exit=%d, want %d (stderr=%s stdout=%s)", code, exitError, stderr.String(), stdout.String())
+		}
+		if stdout.Len() != 0 {
+			t.Errorf("stdout must stay empty on error, got %s", stdout.String())
+		}
+		want := "only one of --image-a-base64 and --image-b-base64 can read from stdin"
+		if !strings.Contains(stderr.String(), want) {
+			t.Errorf("stderr should contain %q, got %q", want, stderr.String())
+		}
+	})
+
+	t.Run("stdin_read_error_names_flag", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		code := runCLIWithIO([]string{
+			"--mode", "strict", "--image-a-base64", "-", "--image-b", pathB,
+		}, failingReader{}, &stdout, &stderr)
+		if code != exitError {
+			t.Fatalf("exit=%d, want %d (stderr=%s stdout=%s)", code, exitError, stderr.String(), stdout.String())
+		}
+		if stdout.Len() != 0 {
+			t.Errorf("stdout must stay empty on error, got %s", stdout.String())
+		}
+		for _, want := range []string{"--image-a-base64", "boom"} {
+			if !strings.Contains(stderr.String(), want) {
+				t.Errorf("stderr should contain %q, got %q", want, stderr.String())
+			}
+		}
+	})
 }

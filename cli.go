@@ -68,10 +68,10 @@ func useCLI(osArgs []string) bool {
 // エラー時の本文は stdout の JSON ストリームを汚染しないよう stderr へ出す。
 // 終了コード: success=0 / mismatch（および success 以外の比較結果）=2 / エラー=1。
 func runCLI(args []string) int {
-	return runCLIWithIO(args, os.Stdout, os.Stderr)
+	return runCLIWithIO(args, os.Stdin, os.Stdout, os.Stderr)
 }
 
-func runCLIWithIO(args []string, stdout, stderr io.Writer) int {
+func runCLIWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	toolArgs, opts, err := parseCLIArgs(args, stdout, stderr)
 	if err != nil {
 		if err == flag.ErrHelp || err == errShowVersion {
@@ -80,6 +80,12 @@ func runCLIWithIO(args []string, stdout, stderr io.Writer) int {
 		}
 		// parseCLIArgs は flag の自動出力を Discard しているため、ここが
 		// パース／検証エラー本文の唯一の stderr 出力点になる。
+		fmt.Fprintln(stderr, err)
+		return exitError
+	}
+	// --image-a-base64 / --image-b-base64 の "-" は標準入力から読む
+	// (大きな base64 をシェル引数で渡すと execve の引数長上限に当たるため)。
+	if err := resolveStdinBase64Flags(toolArgs, stdin); err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
@@ -121,6 +127,32 @@ func runCLIWithIO(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stdout, outText)
 	return exitCodeFromResultJSON(text)
+}
+
+// resolveStdinBase64Flags は --image-a-base64 / --image-b-base64 の値が "-" の
+// とき、その値を stdin 全文で置き換える。stdin は1本しかないため両方の "-" は
+// 同時に扱えず、読み取る前にエラーにする。
+func resolveStdinBase64Flags(toolArgs map[string]any, stdin io.Reader) error {
+	if toolArgs["image_a_base64"] == "-" && toolArgs["image_b_base64"] == "-" {
+		return errors.New("only one of --image-a-base64 and --image-b-base64 can read from stdin")
+	}
+	for _, tc := range []struct {
+		key  string
+		flag string
+	}{
+		{"image_a_base64", "--image-a-base64"},
+		{"image_b_base64", "--image-b-base64"},
+	} {
+		if toolArgs[tc.key] != "-" {
+			continue
+		}
+		data, err := io.ReadAll(stdin)
+		if err != nil {
+			return fmt.Errorf("read %s from stdin: %w", tc.flag, err)
+		}
+		toolArgs[tc.key] = string(data)
+	}
+	return nil
 }
 
 // writeCLIDiffImage decodes result JSON's diff_image data URI and writes a PNG to path.
@@ -247,8 +279,8 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	mode := fs.String("mode", "", "Comparison mode: layout_tree, perceptual, strict, or layout_integrity")
 	imageA := fs.String("image-a", "", "Path to reference image A (maps to image_path_a)")
 	imageB := fs.String("image-b", "", "Path to target image B (maps to image_path_b)")
-	imageABase64 := fs.String("image-a-base64", "", "Base64 reference image A (maps to image_a_base64; mutually exclusive with --image-a)")
-	imageBBase64 := fs.String("image-b-base64", "", "Base64 target image B (maps to image_b_base64; mutually exclusive with --image-b)")
+	imageABase64 := fs.String("image-a-base64", "", "Base64 reference image A (maps to image_a_base64; mutually exclusive with --image-a; \"-\" reads base64 from stdin)")
+	imageBBase64 := fs.String("image-b-base64", "", "Base64 target image B (maps to image_b_base64; mutually exclusive with --image-b; \"-\" reads base64 from stdin)")
 	figmaLayout := fs.String("figma-layout", "", "Inline Figma layout JSON (maps to figma_layout; mutually exclusive with --figma-layout-file)")
 	webLayout := fs.String("web-layout", "", "Inline Web layout JSON (maps to web_layout; mutually exclusive with --web-layout-file)")
 	figmaFile := fs.String("figma-layout-file", "", "Path to Figma layout JSON (maps to figma_layout_path)")
