@@ -8114,21 +8114,14 @@ func assertBoolPtr(t *testing.T, name string, got *bool, want bool) {
 // InputSchema.Properties（mode を除く）と modeParamSupport のキー集合が
 // 一致することを確認する (Issue #685)。片方だけ更新すると、スキーマにだけ
 // あるパラメータは全モードで "not recognized" になり、マップにだけある
-// パラメータはクライアントから送れない。あわせて mode が Required である
-// ことも確認する。
+// パラメータはクライアントから送れない。あわせて Required は mode のみ
+// であることも確認する (Issue #935)。
 func TestModeParamSupportMatchesToolSchema(t *testing.T) {
 	tool := newCompareDesignTool()
 	props := tool.InputSchema.Properties
 
-	hasModeRequired := false
-	for _, name := range tool.InputSchema.Required {
-		if name == "mode" {
-			hasModeRequired = true
-			break
-		}
-	}
-	if !hasModeRequired {
-		t.Errorf("InputSchema.Required missing %q; got %v", "mode", tool.InputSchema.Required)
+	if len(tool.InputSchema.Required) != 1 || tool.InputSchema.Required[0] != "mode" {
+		t.Errorf("InputSchema.Required = %v, want [mode] only", tool.InputSchema.Required)
 	}
 
 	for key := range props {
