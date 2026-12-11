@@ -29,18 +29,27 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
   // Always invoke `go build`: Go's build cache keeps this cheap, while this
   // guarantees that an ignored but stale or platform-incompatible binary is
   // never used after the plugin source changes.
-  const build = await pi.exec("go", ["build", "-o", "design-compare", "."], {
-    cwd: repoDir,
-    timeout: BUILD_TIMEOUT_MS,
-  });
-  if (build.code !== 0 || build.killed) {
-    const reason = build.killed
-      ? `go build timed out after ${BUILD_TIMEOUT_MS}ms (killed)`
-      : `go build exited ${build.code}`;
-    console.warn(
-      `[design-compare] could not build ${binaryPath} (${reason}) — extension disabled\n${build.stderr.trim()}`,
-    );
-    return;
+  // A failed build must not skip registerTool: if compare_design is never
+  // registered, the model cannot tell a missing Go toolchain from a missing
+  // tool. Register it anyway and report the build failure from execute.
+  let buildFailure: string | undefined;
+  try {
+    const build = await pi.exec("go", ["build", "-o", "design-compare", "."], {
+      cwd: repoDir,
+      timeout: BUILD_TIMEOUT_MS,
+    });
+    if (build.code !== 0 || build.killed) {
+      const reason = build.killed
+        ? `go build timed out after ${BUILD_TIMEOUT_MS}ms (killed)`
+        : `go build failed (exit ${build.code})`;
+      const stderr = build.stderr.trim();
+      buildFailure = `design-compare is unavailable: ${reason}${stderr ? `: ${stderr}` : ""}`;
+      console.warn(`[design-compare] could not build ${binaryPath} (${reason})\n${stderr}`);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    buildFailure = `design-compare is unavailable: go build failed: ${message}`;
+    console.warn(`[design-compare] could not build ${binaryPath} (${message})`);
   }
 
   pi.registerTool({
@@ -203,6 +212,12 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
     }),
     executionMode: "parallel",
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      if (buildFailure !== undefined) {
+        return {
+          content: [{ type: "text", text: buildFailure }],
+          details: { error: "build_failed" },
+        };
+      }
       // Drop unset optionals so the Go server applies its own defaults.
       const args = Object.fromEntries(Object.entries(params).filter(([, value]) => value !== undefined));
       try {
