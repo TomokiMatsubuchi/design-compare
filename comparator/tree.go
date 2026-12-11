@@ -359,6 +359,8 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, passRate f
 		var bestMatchIdx int = -1
 		var minDiff float64 = math.MaxFloat64
 		var bestDiffX, bestDiffY, bestDiffW, bestDiffH float64
+		var bestCmpXF, bestCmpYF, bestCmpWF, bestCmpHF float64
+		var bestCmpXW, bestCmpYW, bestCmpWW, bestCmpHW float64
 		var bestAbs bool
 
 		for wi, wn := range wNodes {
@@ -392,6 +394,8 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, passRate f
 			if diff < minDiff {
 				minDiff = diff
 				bestDiffX, bestDiffY, bestDiffW, bestDiffH = diffX, diffY, diffW, diffH
+				bestCmpXF, bestCmpYF, bestCmpWF, bestCmpHF = cmpX_f, cmpY_f, cmpW_f, cmpH_f
+				bestCmpXW, bestCmpYW, bestCmpWW, bestCmpHW = cmpX_w, cmpY_w, cmpW_w, cmpH_w
 				bestMatchSelector = wn.Selector
 				bestMatchIdx = wi
 				// 片側でも絶対座標なら実効比較は生ピクセル空間（tolerance は px に対して適用）。
@@ -433,13 +437,20 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, passRate f
 			mismatchPartnerWeb[bestMatchIdx] = true
 			bestWeb := wNodes[bestMatchIdx]
 			space := "relative"
-			unit := "ratio"
 			if bestAbs {
 				space = "absolute"
-				unit = "px"
 			}
-			// figma/web の bbox は常に絶対 px。dx/dy/dw/dh だけ比較空間に応じ ratio か px。
-			mismatchDetails = append(mismatchDetails, fmt.Sprintf("Figma Node '%s' did not match closest Web element '%s': geometric diff %.2f exceeds tolerance %.2f (%s: figma (px): x=%g y=%g w=%g h=%g / web (px): x=%g y=%g w=%g h=%g; dx: %.2f (%s), dy: %.2f (%s), dw: %.2f (%s), dh: %.2f (%s))", fn.Name, bestMatchSelector, minDiff, tolerance, space, fn.X, fn.Y, fn.W, fn.H, bestWeb.X, bestWeb.Y, bestWeb.W, bestWeb.H, bestDiffX, unit, bestDiffY, unit, bestDiffW, unit, bestDiffH, unit))
+			// 比較空間を詳細に明記する。絶対座標で比較したペアは px の bbox を、
+			// 比率で比較したペアは実際に比較した親比の値を出す（絶対 px を並べると
+			// 同値なのに dx が非ゼロに見え、親サイズ差が原因だと読めない）。
+			// dx/dy/dw/dh の単位も空間に合わせて ratio / px を付ける。
+			var mismatchDetail string
+			if bestAbs {
+				mismatchDetail = fmt.Sprintf("Figma Node '%s' did not match closest Web element '%s': geometric diff %.2f exceeds tolerance %.2f (absolute: figma (px): x=%g y=%g w=%g h=%g / web (px): x=%g y=%g w=%g h=%g; dx: %.2f (px), dy: %.2f (px), dw: %.2f (px), dh: %.2f (px))", fn.Name, bestMatchSelector, minDiff, tolerance, fn.X, fn.Y, fn.W, fn.H, bestWeb.X, bestWeb.Y, bestWeb.W, bestWeb.H, bestDiffX, bestDiffY, bestDiffW, bestDiffH)
+			} else {
+				mismatchDetail = fmt.Sprintf("Figma Node '%s' did not match closest Web element '%s': geometric diff %.2f exceeds tolerance %.2f (relative: compared as parent ratios (figma: x=%.3f y=%.3f w=%.3f h=%.3f / web: x=%.3f y=%.3f w=%.3f h=%.3f); dx: %.2f (ratio), dy: %.2f (ratio), dw: %.2f (ratio), dh: %.2f (ratio))", fn.Name, bestMatchSelector, minDiff, tolerance, bestCmpXF, bestCmpYF, bestCmpWF, bestCmpHF, bestCmpXW, bestCmpYW, bestCmpWW, bestCmpHW, bestDiffX, bestDiffY, bestDiffW, bestDiffH)
+			}
+			mismatchDetails = append(mismatchDetails, mismatchDetail)
 			mismatchedNodes = append(mismatchedNodes, MismatchedNode{
 				FigmaName:   fn.Name,
 				WebSelector: bestMatchSelector,
