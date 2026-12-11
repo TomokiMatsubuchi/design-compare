@@ -226,7 +226,9 @@ func resolveImageInput(pathValue, base64Value, pathParam, base64Param string) ([
 		// data URI 形式 ("data:<mime>;base64,<payload>") の場合はプレフィックスを除去する。
 		// スクリーンショットツール (e.g. chrome-devtools-mcp) や本ツールの diff_image が
 		// この形式で返すため、そのまま再入力 (ラウンドトリップ) できる。
-		payload := base64Value
+		// ログ等からコピーした MIME 折り返し (改行・スペース・タブ) を除去してから
+		// data URI 判定とデコードを行う。先頭の空白を除かないと data: 判定に失敗する (Issue #940)。
+		payload := strings.Join(strings.Fields(base64Value), "")
 		if strings.HasPrefix(payload, "data:") {
 			i := strings.Index(payload, ";base64,")
 			if i < 0 {
@@ -234,8 +236,6 @@ func resolveImageInput(pathValue, base64Value, pathParam, base64Param string) ([
 			}
 			payload = payload[i+len(";base64,"):]
 		}
-		// ログ等からコピーした MIME 折り返し (改行・スペース・タブ) を除去してからデコードする。
-		payload = strings.Join(strings.Fields(payload), "")
 		if int64(len(payload)) > maxImageBase64PayloadBytes {
 			return nil, fmt.Errorf("%s is too large (%d bytes; limit %d bytes)", base64Param, len(payload), maxImageBase64PayloadBytes)
 		}

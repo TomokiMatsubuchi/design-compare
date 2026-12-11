@@ -6746,6 +6746,23 @@ func TestResolveImageInputBase64DataURI(t *testing.T) {
 		t.Errorf("data URI decoded to %q, want %q", got, payload)
 	}
 
+	// 先頭に改行・空白が付いた data URI もデコードできる (Issue #940)
+	for _, leading := range []string{"\n", " ", " \t\r\n"} {
+		got, err = resolveImageInput("", leading+dataURI, "image_path_a", "image_a_base64")
+		if err != nil {
+			t.Fatalf("data URI with leading whitespace %q should decode: %v", leading, err)
+		}
+		if !bytes.Equal(got, payload) {
+			t.Errorf("data URI with leading whitespace %q decoded to %q, want %q", leading, got, payload)
+		}
+	}
+	// 先頭空白付きでも ";base64," マーカーを欠く data URI は明示エラーになる (Issue #940)
+	if _, err := resolveImageInput("", "\ndata:image/png", "image_path_a", "image_a_base64"); err == nil {
+		t.Error("expected error for leading-whitespace data URI without ';base64,' marker, got nil")
+	} else if !strings.Contains(err.Error(), "expected 'data:<mime>;base64,<payload>'") {
+		t.Errorf("expected unsupported data URI format hint in error, got %v", err)
+	}
+
 	// "data:" プレフィックスがあるが ";base64," マーカーを欠く入力は
 	// 期待形式を示す明示エラーになる (Issue #315)
 	if _, err := resolveImageInput("", "data:image/png", "image_path_a", "image_a_base64"); err == nil {
