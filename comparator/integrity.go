@@ -87,6 +87,9 @@ type LayoutIntegrityResult struct {
 	// SkippedZeroGeometry は w/h が 0 以下のため checkable から外したノード数。
 	// 一部だけ零サイズのときも件数を返し、success を「全要素検査済み」と誤認させない（Issue #555）。
 	SkippedZeroGeometry int `json:"skipped_zero_geometry,omitempty"`
+	// SkippedZeroGeometryNodes は SkippedZeroGeometry と同じ件数だが omitempty なしで常時返す。
+	// 0 件でもフィールドが存在することで「除外なし」と「未報告」を区別できる（Issue #954）。
+	SkippedZeroGeometryNodes int `json:"skipped_zero_geometry_nodes"`
 	// ZeroGeometryWarning は ignore 後の Web ノードのうち過半数が明示的な w=0 または h=0 のとき
 	// 付ける誤用検出（status / issue_count は変えない。layout_tree の同名フィールドと同方針。Issue #498）。
 	ZeroGeometryWarning string `json:"zero_geometry_warning,omitempty"`
@@ -219,16 +222,17 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 	}
 
 	result := &LayoutIntegrityResult{
-		ViewportWidth:          viewportW,
-		ViewportHeight:         viewportH,
-		IgnoredCount:           ignoredCount,
-		IgnoredNodes:           ignoredNodes,
-		UnmatchedIgnores:       unmatchedIgnores,
-		UnmatchedIgnoreRegions: unmatchedIgnoreRegions,
-		UnresolvedParentRefs:   unresolvedParentRefs,
-		DuplicateWebSelectors:  duplicateWebSelectors,
-		SkippedZeroGeometry:    skippedZeroGeometry,
-		ZeroGeometryWarning:    zeroGeometryWarning,
+		ViewportWidth:            viewportW,
+		ViewportHeight:           viewportH,
+		IgnoredCount:             ignoredCount,
+		IgnoredNodes:             ignoredNodes,
+		UnmatchedIgnores:         unmatchedIgnores,
+		UnmatchedIgnoreRegions:   unmatchedIgnoreRegions,
+		UnresolvedParentRefs:     unresolvedParentRefs,
+		DuplicateWebSelectors:    duplicateWebSelectors,
+		SkippedZeroGeometry:      skippedZeroGeometry,
+		SkippedZeroGeometryNodes: skippedZeroGeometry,
+		ZeroGeometryWarning:      zeroGeometryWarning,
 	}
 
 	if len(checkable) == 0 {
@@ -325,6 +329,13 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 		summary += " parent_overflow was not applied because no usable parent references were resolved (parent_checked_nodes=0)."
 	}
 	details := []string{summary}
+	// ゼロ幾何で未検査になった件数を要約行の直後に残す（status / checked_nodes は変えない。Issue #954）。
+	// 全件ゼロ・全件除外の早期returnではこの行は付けず、既存の details[0] を変えない。
+	if skippedZeroGeometry > 0 {
+		details = append(details, fmt.Sprintf(
+			"%d nodes were not checked because their width/height is 0 (hidden elements or mis-keyed geometry)",
+			skippedZeroGeometry))
+	}
 	// 過半数ゼロ幾何で検査対象が減ったときは、checked_nodes と入力差を details に残す
 	// （status / issue_count は非破壊。Issue #498）。
 	if zeroGeometryWarning != "" {

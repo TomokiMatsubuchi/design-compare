@@ -68,6 +68,13 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if res.ParentCheckedNodes != 0 {
 			t.Errorf("parent_checked_nodes=%d, want 0 (no parent refs)", res.ParentCheckedNodes)
 		}
+		// Issue #954: ゼロ幾何除外が無くても件数フィールドは常時返る。
+		if res.SkippedZeroGeometryNodes != 0 {
+			t.Errorf("skipped_zero_geometry_nodes=%d, want 0", res.SkippedZeroGeometryNodes)
+		}
+		if raw0, _ := json.Marshal(res); !strings.Contains(string(raw0), `"skipped_zero_geometry_nodes":0`) {
+			t.Errorf("skipped_zero_geometry_nodes should always be present, got %s", raw0)
+		}
 		if len(res.Details) == 0 || !strings.Contains(res.Details[0], "parent_overflow was not applied") {
 			t.Errorf("expected parent_overflow skip note in the summary line, got %v", res.Details)
 		}
@@ -730,6 +737,17 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if res.SkippedZeroGeometry != 1 {
 			t.Fatalf("skipped_zero_geometry=%d, want 1", res.SkippedZeroGeometry)
 		}
+		// Issue #954: 新フィールドも同じ件数で、要約行の直後に未検査件数の行が来る。
+		if res.SkippedZeroGeometryNodes != 1 {
+			t.Fatalf("skipped_zero_geometry_nodes=%d, want 1", res.SkippedZeroGeometryNodes)
+		}
+		if raw, _ := json.Marshal(res); !strings.Contains(string(raw), `"skipped_zero_geometry_nodes":1`) {
+			t.Errorf("response JSON should carry skipped_zero_geometry_nodes=1, got %s", raw)
+		}
+		wantLine := "1 nodes were not checked because their width/height is 0 (hidden elements or mis-keyed geometry)"
+		if len(res.Details) < 2 || res.Details[1] != wantLine {
+			t.Errorf("details[1] should be %q right after the summary, got %v", wantLine, res.Details)
+		}
 		found := false
 		for _, d := range res.Details {
 			if strings.Contains(d, "1 Web nodes were skipped because w/h is <= 0") {
@@ -782,6 +800,13 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if res.ZeroGeometryWarning != zeroGeometryWarningMsgIntegrity {
 			t.Errorf("ZeroGeometryWarning=%q, want %q", res.ZeroGeometryWarning, zeroGeometryWarningMsgIntegrity)
 		}
+		// Issue #954: 全件ゼロでも件数は返るが、details は既存の 1 行のまま（追記行は付けない）。
+		if res.SkippedZeroGeometryNodes != 1 {
+			t.Errorf("skipped_zero_geometry_nodes=%d, want 1", res.SkippedZeroGeometryNodes)
+		}
+		if len(res.Details) != 1 {
+			t.Errorf("all-zero details should stay one line, got %v", res.Details)
+		}
 	})
 
 	t.Run("majority_zero_geometry_warns_status_unchanged", func(t *testing.T) {
@@ -801,6 +826,14 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 		if res.SkippedZeroGeometry != 2 {
 			t.Fatalf("skipped_zero_geometry=%d, want 2", res.SkippedZeroGeometry)
+		}
+		// Issue #954: 過半数ゼロでも要約直後の件数行と新フィールドを返す。
+		if res.SkippedZeroGeometryNodes != 2 {
+			t.Fatalf("skipped_zero_geometry_nodes=%d, want 2", res.SkippedZeroGeometryNodes)
+		}
+		wantLine := "2 nodes were not checked because their width/height is 0 (hidden elements or mis-keyed geometry)"
+		if len(res.Details) < 2 || res.Details[1] != wantLine {
+			t.Errorf("details[1] should be %q right after the summary, got %v", wantLine, res.Details)
 		}
 		if res.ZeroGeometryWarning != zeroGeometryWarningMsgIntegrity {
 			t.Errorf("ZeroGeometryWarning=%q, want %q", res.ZeroGeometryWarning, zeroGeometryWarningMsgIntegrity)
