@@ -357,8 +357,10 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		dw, _ := mn["dw"].(float64)
 		dh, _ := mn["dh"].(float64)
 		diff, _ := mn["diff"].(float64)
-		detailLine := fmt.Sprintf("geometric diff %.2f exceeds tolerance %.2f (relative: figma (px): x=%g y=%g w=%g h=%g / web (px): x=%g y=%g w=%g h=%g; dx: %.2f (ratio), dy: %.2f (ratio), dw: %.2f (ratio), dh: %.2f (ratio))",
-			diff, 0.15, 600.0, 10.0, 380.0, 80.0, 200.0, 10.0, 380.0, 80.0, dx, dy, dw, dh)
+		// 親付き nav は親比率で比較されるため、詳細は絶対 px でなく比率を出す。
+		// Figma: x=600/1000=0.6 y=10/100=0.1 w=380/1000=0.38 h=80/100=0.8、Web: x=200/1000=0.2。
+		detailLine := fmt.Sprintf("geometric diff %.2f exceeds tolerance %.2f (relative: compared as parent ratios (figma: x=%.3f y=%.3f w=%.3f h=%.3f / web: x=%.3f y=%.3f w=%.3f h=%.3f); dx: %.2f (ratio), dy: %.2f (ratio), dw: %.2f (ratio), dh: %.2f (ratio))",
+			diff, 0.15, 0.6, 0.1, 0.38, 0.8, 0.2, 0.1, 0.38, 0.8, dx, dy, dw, dh)
 		detailsMismatch, _ := resultMismatch["details"].([]interface{})
 		foundGeom := false
 		for _, d := range detailsMismatch {

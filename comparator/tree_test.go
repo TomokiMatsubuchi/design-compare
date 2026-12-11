@@ -353,6 +353,45 @@ func TestLayoutTree_MismatchMessages(t *testing.T) {
 			t.Errorf("Expected geometric_diff=%g tolerance=0.15, got geometric_diff=%g tolerance=%v", wantDiff, mp.GeometricDiff, gotTol)
 		}
 	})
+
+	t.Run("tolerance_exceeded_relative_parent_ratios", func(t *testing.T) {
+		// 親サイズだけが異なる相対比較ペア。絶対座標は同一 (x=100,w=50) でも
+		// 親比率は Figma x=0.500,w=0.250 vs Web x=0.250,w=0.125 と異なり不一致になる。
+		// 詳細は絶対 px ではなく比較に使った比率と "parent ratios" を出すこと。
+		figmaJSON := `[
+			{"id":"1","name":"parent","x":0,"y":0,"w":200,"h":200},
+			{"id":"2","name":"child","x":100,"y":0,"w":50,"h":50,"parent":"1"}
+		]`
+		webJSON := `[
+			{"selector":"#parent","x":0,"y":0,"w":400,"h":200},
+			{"selector":".child","x":100,"y":0,"w":50,"h":50,"parent":"#parent"}
+		]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 98.0, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		var childDetail string
+		for _, d := range result.Details {
+			if strings.Contains(d, "Figma Node 'child'") {
+				childDetail = d
+				break
+			}
+		}
+		if childDetail == "" {
+			t.Fatalf("Expected a mismatch detail for 'child', got details: %v", result.Details)
+		}
+		wantSegment := "compared as parent ratios (figma: x=0.500 y=0.000 w=0.250 h=0.250 / web: x=0.250 y=0.000 w=0.125 h=0.250)"
+		if !strings.Contains(childDetail, wantSegment) {
+			t.Errorf("Expected child detail to contain %q, got: %s", wantSegment, childDetail)
+		}
+		if strings.Contains(childDetail, "figma (px)") {
+			t.Errorf("Relative-pair detail must not present absolute px bboxes, got: %s", childDetail)
+		}
+		if !strings.Contains(childDetail, "dx: 0.25 (ratio)") {
+			t.Errorf("Expected child detail to state dx in ratio units, got: %s", childDetail)
+		}
+	})
 }
 
 // TestLayoutTree_MatchedPairs verifies that tolerance 以内の一致ペアが
