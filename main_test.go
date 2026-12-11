@@ -6482,6 +6482,49 @@ func TestParseIgnoreRegions_NegativeXY(t *testing.T) {
 
 // Issue #717: layout_integrity / layout_tree は負座標 ignore_region で左はみ出し等を除外でき、
 // perceptual / strict は従来どおり入力エラーにする。
+// parseIgnoreRegionArg は型エラーを接頭辞なしで、パースエラーだけ
+// "<modeLabel> mode input error:" で返す（従来のモード別文面を保つ）。
+func TestParseIgnoreRegionArg(t *testing.T) {
+	newReq := func(v any) mcp.CallToolRequest {
+		args := map[string]any{}
+		if v != nil {
+			args["ignore_region"] = v
+		}
+		return mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: args}}
+	}
+
+	got, err := parseIgnoreRegionArg(newReq("10,20,100,50"), "Strict", false)
+	if err != nil {
+		t.Fatalf("valid region: %v", err)
+	}
+	if len(got) != 1 || got[0] != (comparator.Region{X: 10, Y: 20, W: 100, H: 50}) {
+		t.Fatalf("got %+v", got)
+	}
+
+	got, err = parseIgnoreRegionArg(newReq(nil), "Strict", false)
+	if err != nil || got != nil {
+		t.Fatalf("absent region: got=%+v err=%v", got, err)
+	}
+
+	if _, err := parseIgnoreRegionArg(newReq(float64(42)), "Strict", false); err == nil ||
+		err.Error() != "argument 'ignore_region' must be a string or a JSON array of strings" {
+		t.Fatalf("type error must be unwrapped, got %v", err)
+	}
+
+	if _, err := parseIgnoreRegionArg(newReq("a,b,c,d"), "Strict", false); err == nil ||
+		!strings.HasPrefix(err.Error(), "Strict mode input error: ignore_region values must be numbers") {
+		t.Fatalf("parse error must carry mode prefix, got %v", err)
+	}
+
+	if _, err := parseIgnoreRegionArg(newReq("-50,0,100,100"), "Layout tree", true); err != nil {
+		t.Fatalf("allowNegativeXY=true should accept negative x: %v", err)
+	}
+	if _, err := parseIgnoreRegionArg(newReq("-50,0,100,100"), "Perceptual", false); err == nil ||
+		!strings.HasPrefix(err.Error(), "Perceptual mode input error: ignore_region requires x,y >= 0 and w,h > 0") {
+		t.Fatalf("allowNegativeXY=false must reject with mode prefix, got %v", err)
+	}
+}
+
 func TestIgnoreRegion_NegativeXYByMode(t *testing.T) {
 	tmpDir := t.TempDir()
 	pathE := saveTempImage(t, tmpDir, "imageE.png", generateSolidImage(200, 200, color.White))

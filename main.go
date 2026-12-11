@@ -717,6 +717,21 @@ func ignoreRegionArg(request mcp.CallToolRequest) (string, error) {
 	return joinedStringListArg(request, "ignore_region", ";")
 }
 
+// parseIgnoreRegionArg は各モード共通の ignore_region 読み取りとエラー整形を行う。
+// ignoreRegionArg の型エラーは従来どおり接頭辞なしで返し、
+// parseIgnoreRegions のエラーだけ "<modeLabel> mode input error: <err>" とする。
+func parseIgnoreRegionArg(request mcp.CallToolRequest, modeLabel string, allowNegativeXY bool) ([]comparator.Region, error) {
+	ignoreRegionStr, err := ignoreRegionArg(request)
+	if err != nil {
+		return nil, err
+	}
+	regions, err := parseIgnoreRegions(ignoreRegionStr, allowNegativeXY)
+	if err != nil {
+		return nil, fmt.Errorf("%s mode input error: %v", modeLabel, err)
+	}
+	return regions, nil
+}
+
 // Handler: compare_design
 func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	mode, err := request.RequireString("mode")
@@ -819,13 +834,9 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		// 除外領域 (ignore_region) をパースする (形式は画像モードと共通)。
 		// layout_tree では BoundingBox の中心点が領域内にあるノードを両側から除外する。
 		// 負の x/y はビューポート左外・Figma キャンバス原点ずれの除外に必要。
-		ignoreRegionStr, err := ignoreRegionArg(request)
+		ignoreRegions, err := parseIgnoreRegionArg(request, "Layout tree", true)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-		ignoreRegions, err := parseIgnoreRegions(ignoreRegionStr, true)
-		if err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("Layout tree mode input error: %v", err)), nil
 		}
 
 		treeResult, err := comparator.CompareLayoutTrees(figmaLayout, webLayout, tolerance, passRate, ignoreList, countExtraWeb, ignoreRegions)
@@ -960,13 +971,9 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		}
 
 		// 除外領域 (ignore_region) をパースする（画像マスクのため負座標は拒否）
-		ignoreRegionStr, err := ignoreRegionArg(request)
+		ignoreRegions, err := parseIgnoreRegionArg(request, "Perceptual", false)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-		ignoreRegions, err := parseIgnoreRegions(ignoreRegionStr, false)
-		if err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("Perceptual mode input error: %v", err)), nil
 		}
 
 		if err := comparator.ValidateImageSizeLimit(imgABytes, "image A"); err != nil {
@@ -1108,13 +1115,9 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		}
 
 		// 除外領域 (ignore_region) をパースする（画像マスクのため負座標は拒否）
-		ignoreRegionStr, err := ignoreRegionArg(request)
+		ignoreRegions, err := parseIgnoreRegionArg(request, "Strict", false)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-		ignoreRegions, err := parseIgnoreRegions(ignoreRegionStr, false)
-		if err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("Strict mode input error: %v", err)), nil
 		}
 
 		generateDiff, err := boolArg(request, "generate_diff", true)
@@ -1275,13 +1278,9 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 		// 負の x/y は viewport_overflow_x（左はみ出し）要素の除外に必要。
-		ignoreRegionStr, err := ignoreRegionArg(request)
+		ignoreRegions, err := parseIgnoreRegionArg(request, "Layout integrity", true)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-		ignoreRegions, err := parseIgnoreRegions(ignoreRegionStr, true)
-		if err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("Layout integrity mode input error: %v", err)), nil
 		}
 
 		maxDetails, err := intArg(request, "max_details", 0)
