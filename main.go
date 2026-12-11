@@ -1303,15 +1303,17 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		integrityResult.Issues, issuesOmitted = comparator.LimitLayoutIntegrityIssues(integrityResult.Issues, maxDetails)
 
 		responseMap = map[string]interface{}{
-			"status":               integrityResult.Status,
-			"mode":                 "layout_integrity",
-			"viewport_width":       integrityResult.ViewportWidth,
-			"viewport_height":      integrityResult.ViewportHeight,
-			"checked_nodes":        integrityResult.CheckedNodes,
-			"parent_checked_nodes": integrityResult.ParentCheckedNodes,
-			"issue_count":          integrityResult.IssueCount,
-			"details":              integrityResult.Details,
-			"ignored_count":        integrityResult.IgnoredCount,
+			"status":          integrityResult.Status,
+			"mode":            "layout_integrity",
+			"viewport_width":  integrityResult.ViewportWidth,
+			"viewport_height": integrityResult.ViewportHeight,
+			"checked_nodes":   integrityResult.CheckedNodes,
+			// ゼロ幾何で未検査になった件数。0 件でも常時返す（Issue #954）。
+			"skipped_zero_geometry_nodes": integrityResult.SkippedZeroGeometryNodes,
+			"parent_checked_nodes":        integrityResult.ParentCheckedNodes,
+			"issue_count":                 integrityResult.IssueCount,
+			"details":                     integrityResult.Details,
+			"ignored_count":               integrityResult.IgnoredCount,
 		}
 		// viewport_preset は実効ビューポートがプリセットと完全一致するときだけ
 		// エコーする (Issue #923)。viewport_width / viewport_height の上書きで

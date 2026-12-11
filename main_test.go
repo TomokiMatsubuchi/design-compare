@@ -2333,6 +2333,10 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			if result["parent_checked_nodes"] != float64(0) {
 				t.Errorf("parent_checked_nodes=%v, want 0", result["parent_checked_nodes"])
 			}
+			// Issue #954: ゼロ幾何除外が無くても常時返す。
+			if v, ok := result["skipped_zero_geometry_nodes"]; !ok || v != float64(0) {
+				t.Errorf("skipped_zero_geometry_nodes=%v (present=%v), want 0", v, ok)
+			}
 			if _, ok := result["unresolved_parent_refs"]; ok {
 				t.Errorf("unresolved_parent_refs should be omitted when empty: %v", result["unresolved_parent_refs"])
 			}
@@ -2351,6 +2355,39 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			}
 			if _, ok := result["match_rate"]; ok {
 				t.Errorf("match_rate should not be present: %v", result["match_rate"])
+			}
+		})
+
+		// Issue #954: ゼロ幾何ノードがあるとき応答マップにも件数を載せる（status は変えない）。
+		t.Run("ZeroGeometrySkippedNodesReported", func(t *testing.T) {
+			mixed := `[{"selector":"#hidden","x":0,"y":0,"w":0,"h":0},{"selector":"#ok","x":0,"y":0,"w":100,"h":50}]`
+			req := mcp.CallToolRequest{
+				Params: mcp.CallToolParams{
+					Arguments: map[string]any{
+						"mode":       "layout_integrity",
+						"web_layout": mixed,
+					},
+				},
+			}
+			res, err := compareDesignHandler(context.Background(), req)
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			if res.IsError {
+				t.Fatalf("unexpected error: %s", res.Content[0].(mcp.TextContent).Text)
+			}
+			var result map[string]interface{}
+			json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+			if result["status"] != "success" || result["checked_nodes"] != float64(1) {
+				t.Fatalf("got %#v", result)
+			}
+			if result["skipped_zero_geometry_nodes"] != float64(1) {
+				t.Errorf("skipped_zero_geometry_nodes=%v, want 1", result["skipped_zero_geometry_nodes"])
+			}
+			details, _ := result["details"].([]interface{})
+			wantLine := "1 nodes were not checked because their width/height is 0 (hidden elements or mis-keyed geometry)"
+			if len(details) < 2 || details[1] != wantLine {
+				t.Errorf("details[1] should be %q, got %v", wantLine, details)
 			}
 		})
 
