@@ -1334,3 +1334,145 @@ func TestResolveStdinBase64Flags_Limit(t *testing.T) {
 		}
 	})
 }
+
+// TestParseCLIArgsBase64FileFlags は --image-a-base64-file / --image-b-base64-file が
+// ファイル内容を image_a_base64 / image_b_base64 へ詰めることを固定する
+// (Issue #972: 大きな base64 をシェル引数で渡すと execve の引数長上限に当たるため、
+// インライン版とファイル版は同時指定をエラーにする)。
+func TestParseCLIArgsBase64FileFlags(t *testing.T) {
+	tmp := t.TempDir()
+	writeFile := func(name, content string) string {
+		path := filepath.Join(tmp, name)
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	pathA := writeFile("a.b64", "aaa\n")
+	pathB := writeFile("b.b64", "bbb")
+
+	var stderr bytes.Buffer
+	got, _, err := parseCLIArgs([]string{
+		"--mode", "strict",
+		"--image-a-base64-file", pathA,
+		"--image-b-base64-file", pathB,
+	}, io.Discard, &stderr)
+	if err != nil {
+		t.Fatalf("parseCLIArgs: %v", err)
+	}
+	if got["image_a_base64"] != "aaa\n" || got["image_b_base64"] != "bbb" {
+		t.Errorf("file contents must map verbatim to base64 args: %v", got)
+	}
+
+	conflicts := []struct {
+		args []string
+		want string
+	}{
+		{
+			[]string{"--mode", "strict", "--image-a-base64", "aaa", "--image-a-base64-file", pathA},
+			"only one of --image-a-base64 and --image-a-base64-file can be specified",
+		},
+		{
+			[]string{"--mode", "strict", "--image-b-base64", "bbb", "--image-b-base64-file", pathB},
+			"only one of --image-b-base64 and --image-b-base64-file can be specified",
+		},
+	}
+	for _, tc := range conflicts {
+		stderr.Reset()
+		if _, _, err := parseCLIArgs(tc.args, io.Discard, &stderr); err == nil {
+			t.Fatalf("parseCLIArgs(%v) must fail", tc.args)
+		} else if !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("error should contain %q, got %q", tc.want, err.Error())
+		}
+	}
+
+	stderr.Reset()
+	_, _, err = parseCLIArgs([]string{
+		"--mode", "strict", "--image-a-base64-file", filepath.Join(tmp, "missing.b64"),
+	}, io.Discard, &stderr)
+	if err == nil {
+		t.Fatal("missing base64 file must fail")
+	} else if !strings.Contains(err.Error(), "read --image-a-base64-file:") {
+		t.Errorf("error should name the flag, got %q", err.Error())
+	}
+
+	// 上限超過は stdin 版と同様に明示エラーにする (生バイト数で判定する)。
+	const testLimit int64 = 4
+	old := maxImageBase64PayloadBytes
+	maxImageBase64PayloadBytes = testLimit
+	t.Cleanup(func() { maxImageBase64PayloadBytes = old })
+	bigPath := writeFile("big.b64", strings.Repeat("A", int(testLimit)+1))
+	stderr.Reset()
+	_, _, err = parseCLIArgs([]string{
+		"--mode", "strict", "--image-a-base64-file", bigPath,
+	}, io.Discard, &stderr)
+	if err == nil {
+		t.Fatal("over-limit base64 file must fail")
+	}
+	want := "read --image-a-base64-file: input is larger than 4 bytes (limit for base64 inputs; resize or crop the images before comparison)"
+	if err.Error() != want {
+		t.Errorf("error: got %q want %q", err.Error(), want)
+	}
+}
+
+// TestRunCLIBase64FileFlags は --image-a-base64-file / --image-b-base64-file で
+// strict 比較が成功し、インライン版との同時指定が exit 1 になることを固定する
+// (Issue #972)。改行付きの base64 ファイルでも、空白除去する resolveImageInput
+// 経路で比較できることも併せて見る。
+func TestRunCLIBase64FileFlags(t *testing.T) {
+	tmp := t.TempDir()
+	pathA := saveTempImage(t, tmp, "a.png", generateSolidImage(8, 8, color.White))
+	pathB := saveTempImage(t, tmp, "b.png", generateSolidImage(8, 8, color.White))
+	payload := func(path string) string {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return base64.StdEncoding.EncodeToString(data) + "\n"
+	}
+	fileA := filepath.Join(tmp, "a.b64")
+	fileB := filepath.Join(tmp, "b.b64")
+	if err := os.WriteFile(fileA, []byte(payload(pathA)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fileB, []byte(payload(pathB)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := runCLIWithIO([]string{
+		"--mode", "strict",
+		"--image-a-base64-file", fileA,
+		"--image-b-base64-file", fileB,
+		"--generate-diff=false",
+	}, strings.NewReader(""), &stdout, &stderr)
+	if code != exitSuccess {
+		t.Fatalf("exit=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
+	}
+	var result map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, stdout.String())
+	}
+	if result["status"] != "success" {
+		t.Errorf("status=%v, want success", result["status"])
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	code = runCLIWithIO([]string{
+		"--mode", "strict",
+		"--image-a-base64", payload(pathA),
+		"--image-a-base64-file", fileA,
+		"--image-b", pathB,
+	}, strings.NewReader(""), &stdout, &stderr)
+	if code != exitError {
+		t.Fatalf("exit=%d, want %d (stderr=%s stdout=%s)", code, exitError, stderr.String(), stdout.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout must stay empty on error, got %s", stdout.String())
+	}
+	want := "only one of --image-a-base64 and --image-a-base64-file can be specified"
+	if !strings.Contains(stderr.String(), want) {
+		t.Errorf("stderr should contain %q, got %q", want, stderr.String())
+	}
+}

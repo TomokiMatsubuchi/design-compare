@@ -169,6 +169,27 @@ func resolveStdinBase64Flags(toolArgs map[string]any, stdin io.Reader) error {
 	return nil
 }
 
+// readBase64FileFlag は --image-a-base64-file / --image-b-base64-file の
+// ファイル内容をそのまま返す。stdin 版と同様に base64 ペイロード上限
+// (maxImageBase64PayloadBytes) で頭打ちにし、巨大ファイルでも無制限に確保しない。
+// 上限は除去前の生バイト数に適用する (data URI プレフィックスや空白の除去は
+// resolveImageInput が行う)。
+func readBase64FileFlag(path, flagName string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", flagName, err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxImageBase64PayloadBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", flagName, err)
+	}
+	if int64(len(data)) > maxImageBase64PayloadBytes {
+		return "", fmt.Errorf("read %s: input is larger than %d bytes (limit for base64 inputs; resize or crop the images before comparison)", flagName, maxImageBase64PayloadBytes)
+	}
+	return string(data), nil
+}
+
 // writeCLIDiffImage decodes result JSON's diff_image data URI and writes a PNG to path.
 // It returns the JSON to print on stdout: diff_image blanked after a successful write,
 // otherwise resultJSON unchanged. Empty diff_image skips the write and notes that on
@@ -298,8 +319,12 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	mode := fs.String("mode", "", "Comparison mode: layout_tree, perceptual, strict, or layout_integrity")
 	imageA := fs.String("image-a", "", "Path to reference image A (maps to image_path_a)")
 	imageB := fs.String("image-b", "", "Path to target image B (maps to image_path_b)")
-	imageABase64 := fs.String("image-a-base64", "", "Base64 reference image A (maps to image_a_base64; mutually exclusive with --image-a; \"-\" reads base64 from stdin)")
-	imageBBase64 := fs.String("image-b-base64", "", "Base64 target image B (maps to image_b_base64; mutually exclusive with --image-b; \"-\" reads base64 from stdin)")
+	imageABase64 := fs.String("image-a-base64", "", "Base64 reference image A (maps to image_a_base64; mutually exclusive with --image-a and --image-a-base64-file; \"-\" reads base64 from stdin)")
+	imageBBase64 := fs.String("image-b-base64", "", "Base64 target image B (maps to image_b_base64; mutually exclusive with --image-b and --image-b-base64-file; \"-\" reads base64 from stdin)")
+	// CLI-only: ファイル内容を image_a_base64 / image_b_base64 へ詰める (Issue #972)。
+	// 大きな base64 をシェル引数で渡すと execve の引数長上限に当たるため、ファイル版を用意する。
+	imageABase64File := fs.String("image-a-base64-file", "", "Path to a file containing base64 reference image A (maps to image_a_base64; mutually exclusive with --image-a-base64)")
+	imageBBase64File := fs.String("image-b-base64-file", "", "Path to a file containing base64 target image B (maps to image_b_base64; mutually exclusive with --image-b-base64)")
 	figmaLayout := fs.String("figma-layout", "", "Inline Figma layout JSON (maps to figma_layout; mutually exclusive with --figma-layout-file)")
 	webLayout := fs.String("web-layout", "", "Inline Web layout JSON (maps to web_layout; mutually exclusive with --web-layout-file)")
 	figmaFile := fs.String("figma-layout-file", "", "Path to Figma layout JSON (maps to figma_layout_path)")
@@ -364,6 +389,8 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 			toolArgs["image_a_base64"] = *imageABase64
 		case "image-b-base64":
 			toolArgs["image_b_base64"] = *imageBBase64
+		case "image-a-base64-file", "image-b-base64-file":
+			// CLI 専用: Visit では toolArgs に載せず、後段でファイル内容を詰める。
 		case "figma-layout":
 			toolArgs["figma_layout"] = *figmaLayout
 		case "web-layout":
@@ -419,6 +446,27 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	if ignoreNodesErr != nil {
 		fs.Usage()
 		return nil, cliOptions{}, ignoreNodesErr
+	}
+	for _, tc := range []struct {
+		inlineFlag, fileFlag string
+		inline, filePath     *string
+		key                  string
+	}{
+		{"--image-a-base64", "--image-a-base64-file", imageABase64, imageABase64File, "image_a_base64"},
+		{"--image-b-base64", "--image-b-base64-file", imageBBase64, imageBBase64File, "image_b_base64"},
+	} {
+		if *tc.inline != "" && *tc.filePath != "" {
+			fs.Usage()
+			return nil, cliOptions{}, fmt.Errorf("only one of %s and %s can be specified", tc.inlineFlag, tc.fileFlag)
+		}
+		if *tc.filePath != "" {
+			content, err := readBase64FileFlag(*tc.filePath, tc.fileFlag)
+			if err != nil {
+				fs.Usage()
+				return nil, cliOptions{}, err
+			}
+			toolArgs[tc.key] = content
+		}
 	}
 	if *diffImageOut != "" && *diffOut != "" && *diffImageOut != *diffOut {
 		fs.Usage()
