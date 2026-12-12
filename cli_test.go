@@ -1118,6 +1118,97 @@ func TestRunCLIDiffImageOut(t *testing.T) {
 	}
 }
 
+// TestRunCLIDiffOut は --diff-out が --diff-image-out の別名として PNG を
+// 0600 で書き出し、stdout の diff_image を空にすることを固定する (Issue #966)。
+func TestRunCLIDiffOut(t *testing.T) {
+	tmp := t.TempDir()
+	pathA := saveTempImage(t, tmp, "a.png", generateSolidImage(8, 8, color.White))
+	pathB := saveTempImage(t, tmp, "b.png", generateSolidImage(8, 8, color.Black))
+	outPath := filepath.Join(tmp, "diff.png")
+	// 既存ファイル (0644) を上書きしても 0600 になることも固定するため先に作る。
+	if err := os.WriteFile(outPath, []byte("stale"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := runCLIWithIO([]string{
+		"--mode", "strict", "--image-a", pathA, "--image-b", pathB, "--diff-out", outPath,
+	}, strings.NewReader(""), &stdout, &stderr)
+	if code != exitMismatch {
+		t.Fatalf("mismatch exit=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
+	}
+	dec := json.NewDecoder(bytes.NewReader(stdout.Bytes()))
+	var result map[string]any
+	if err := dec.Decode(&result); err != nil {
+		t.Fatalf("stdout is not a single JSON: %v\n%s", err, stdout.String())
+	}
+	if dec.More() {
+		t.Errorf("stdout must hold a single JSON document: %q", stdout.String())
+	}
+	if result["diff_image"] != "" {
+		t.Errorf("stdout diff_image should be blanked, got %v", result["diff_image"])
+	}
+	data, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatalf("expected diff PNG at %s: %v", outPath, err)
+	}
+	if len(data) < 8 || string(data[:8]) != "\x89PNG\r\n\x1a\n" {
+		t.Fatalf("diff file missing PNG signature: %x", data[:min(8, len(data))])
+	}
+	if info, err := os.Stat(outPath); err == nil && info.Mode().Perm() != 0o600 {
+		t.Errorf("diff file perm=%o, want 0600", info.Mode().Perm())
+	}
+
+	// --generate-diff=false ではファイルを作らず stderr に注記する。
+	stdout.Reset()
+	stderr.Reset()
+	skipPath := filepath.Join(tmp, "skip.png")
+	code = runCLIWithIO([]string{
+		"--mode", "strict", "--image-a", pathA, "--image-b", pathB, "--generate-diff=false", "--diff-out", skipPath,
+	}, strings.NewReader(""), &stdout, &stderr)
+	if code != exitMismatch {
+		t.Fatalf("empty diff exit=%d stderr=%s", code, stderr.String())
+	}
+	if _, err := os.Stat(skipPath); !os.IsNotExist(err) {
+		t.Fatalf("empty diff_image must not create %s (err=%v)", skipPath, err)
+	}
+	if !strings.Contains(stderr.String(), "diff_image is empty") {
+		t.Errorf("stderr should note empty diff_image, got %q", stderr.String())
+	}
+
+	// 両フラグに異なるパスを渡すと exit 1 で stdout は空。
+	stdout.Reset()
+	stderr.Reset()
+	code = runCLIWithIO([]string{
+		"--mode", "strict", "--image-a", pathA, "--image-b", pathB, "--diff-out", outPath, "--diff-image-out", filepath.Join(tmp, "other.png"),
+	}, strings.NewReader(""), &stdout, &stderr)
+	if code != exitError {
+		t.Fatalf("conflicting paths exit=%d, want %d (stderr=%s)", code, exitError, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout must stay empty on conflict, got %q", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "--diff-out and --diff-image-out") {
+		t.Errorf("stderr should name both flags, got %q", stderr.String())
+	}
+
+	// 両フラグに同じパスなら受け付け、toolArgs には載らない。
+	got, opts, err := parseCLIArgs([]string{
+		"--mode", "strict", "--diff-out", outPath, "--diff-image-out", outPath,
+	}, io.Discard, io.Discard)
+	if err != nil {
+		t.Fatalf("parseCLIArgs same path: %v", err)
+	}
+	if opts.DiffImageOut != outPath {
+		t.Errorf("DiffImageOut=%q, want %q", opts.DiffImageOut, outPath)
+	}
+	for _, key := range []string{"diff_out", "diff_image_out"} {
+		if _, ok := got[key]; ok {
+			t.Errorf("%s must not enter toolArgs: %v", key, got)
+		}
+	}
+}
+
 // failingReader は Read のたびにエラーを返す stdin 代替。
 type failingReader struct{}
 

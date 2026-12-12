@@ -196,7 +196,12 @@ func writeCLIDiffImage(path, resultJSON string, stderr io.Writer) (string, error
 	if err != nil {
 		return "", fmt.Errorf("decode diff_image for --diff-image-out: %w", err)
 	}
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return "", fmt.Errorf("write --diff-image-out: %w", err)
+	}
+	// WriteFile のパーミッションは新規作成時にしか効かないため、既存ファイルを
+	// 上書きした場合も 0600 へ揃える。
+	if err := os.Chmod(path, 0o600); err != nil {
 		return "", fmt.Errorf("write --diff-image-out: %w", err)
 	}
 	m["diff_image"] = json.RawMessage(`""`)
@@ -320,6 +325,8 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	diffImageContent := fs.Bool("diff-image-content", false, "Accepted for MCP parity; CLI output stays JSON-only (maps to diff_image_content)")
 	// CLI-only: must not enter toolArgs (validateModeParams would reject it).
 	diffImageOut := fs.String("diff-image-out", "", "Write decoded diff_image PNG to this path (CLI-only)")
+	// --diff-out は --diff-image-out の別名 (Issue #966)。
+	diffOut := fs.String("diff-out", "", "Alias for --diff-image-out: write decoded diff_image PNG to this path (CLI-only)")
 	failOnWarnings := fs.Bool("fail-on-warnings", false, "Exit 2 when the result JSON has non-empty warnings (CLI-only)")
 
 	// Parse は -h/--help でも Usage を呼ぶ。明示ヘルプは stdout だけにしたいので
@@ -402,7 +409,7 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 			toolArgs["diff_on_mismatch"] = *diffOnMismatch
 		case "diff-image-content":
 			toolArgs["diff_image_content"] = *diffImageContent
-		case "diff-image-out":
+		case "diff-image-out", "diff-out":
 			// CLI 専用: ツール引数には載せない (validateModeParams が弾く)。
 		case "fail-on-warnings":
 			// CLI 専用: ツール引数には載せない (validateModeParams が弾く)。
@@ -413,7 +420,15 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 		fs.Usage()
 		return nil, cliOptions{}, ignoreNodesErr
 	}
-	opts := cliOptions{DiffImageOut: *diffImageOut, FailOnWarnings: *failOnWarnings}
+	if *diffImageOut != "" && *diffOut != "" && *diffImageOut != *diffOut {
+		fs.Usage()
+		return nil, cliOptions{}, fmt.Errorf("--diff-out and --diff-image-out must specify the same path (got %q and %q)", *diffOut, *diffImageOut)
+	}
+	diffOutPath := *diffImageOut
+	if *diffOut != "" {
+		diffOutPath = *diffOut
+	}
+	opts := cliOptions{DiffImageOut: diffOutPath, FailOnWarnings: *failOnWarnings}
 	// --mode は CLI の必須入口。未指定のまま handler へ渡すと MCP 向けの
 	// RequireString 文言だけが出て直し方が分からないため、ここで Usage と
 	// 有効値を案内する (未知モード時の案内方針と揃える)。
