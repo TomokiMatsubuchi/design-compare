@@ -43,7 +43,7 @@ func TestLayoutTree_MixedModeSymmetricCompare(t *testing.T) {
 			{"selector":"A","x":100,"y":100,"w":200,"h":200,"parent":"P"}
 		]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -67,7 +67,7 @@ func TestLayoutTree_MixedModeSymmetricCompare(t *testing.T) {
 			{"selector":"A","x":150,"y":150,"w":200,"h":200,"parent":"P"}
 		]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -93,7 +93,7 @@ func TestLayoutTree_MixedModeSymmetricCompare(t *testing.T) {
 			{"selector":"A","x":100,"y":100,"w":200,"h":200}
 		]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -124,7 +124,7 @@ func TestLayoutTree_MixedModeSymmetricCompare(t *testing.T) {
 			{"selector":"A","x":200,"y":200,"w":50,"h":50,"parent":"P"}
 		]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -149,7 +149,7 @@ func TestLayoutTree_AbsoluteModePairs(t *testing.T) {
 	const tolerance = 0.15
 	const passRate = 98.0
 	wantNote := func(n int) string {
-		return fmt.Sprintf("%d pairs were compared in absolute pixel space (no usable parent); tolerance applies to pixel units there", n)
+		return fmt.Sprintf("%d pairs were compared in absolute pixel space (no usable parent); tolerance applies to pixel units there; set absolute_tolerance_px to tune it", n)
 	}
 
 	t.Run("parentless_roots", func(t *testing.T) {
@@ -162,7 +162,7 @@ func TestLayoutTree_AbsoluteModePairs(t *testing.T) {
 			{"selector":".hero","x":10,"y":10,"w":100,"h":100}
 		]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -193,7 +193,7 @@ func TestLayoutTree_AbsoluteModePairs(t *testing.T) {
 			{"selector":".hero","x":10,"y":10,"w":100,"h":100,"parent":"#root"}
 		]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -236,7 +236,7 @@ func TestLayoutTree_MismatchMessages(t *testing.T) {
 			{"selector":".childA","x":10,"y":10,"w":480,"h":480,"parent":"#container"}
 		]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 98.0, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 0.15, 98.0, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -276,7 +276,7 @@ func TestLayoutTree_MismatchMessages(t *testing.T) {
 		figmaJSON := `[{"id":"1","name":"hero","x":0,"y":0,"w":100,"h":100}]`
 		webJSON := `[{"selector":".hero","x":50,"y":0,"w":100,"h":100}]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 98.0, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 0.15, 98.0, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -367,7 +367,7 @@ func TestLayoutTree_MismatchMessages(t *testing.T) {
 			{"selector":".child","x":100,"y":0,"w":50,"h":50,"parent":"#parent"}
 		]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 98.0, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 0.15, 98.0, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -409,7 +409,7 @@ func TestLayoutTree_MatchedPairs(t *testing.T) {
 			{"selector":".nav","x":600,"y":10,"w":380,"h":80,"parent":"#header"}
 		]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 98.0, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 0.15, 98.0, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -449,7 +449,7 @@ func TestLayoutTree_MatchedPairs(t *testing.T) {
 		figmaJSON := `[{"id":"1","name":"A","x":0,"y":0,"w":100,"h":100}]`
 		webJSON := `[{"selector":".B","x":500,"y":500,"w":100,"h":100}]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 98.0, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 0.15, 98.0, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -480,7 +480,7 @@ func TestLayoutTree_MismatchPartnerNotCountedAsExtra(t *testing.T) {
 	const tolerance = 0.05
 	const passRate = 98.0
 
-	result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, true, nil)
+	result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, true, nil)
 	if err != nil {
 		t.Fatalf("CompareLayoutTrees failed: %v", err)
 	}
@@ -530,7 +530,7 @@ func TestLayoutTree_DetailsOrderPutsFailuresFirst(t *testing.T) {
 		{"selector":".banner","x":0,"y":400,"w":200,"h":50}
 	]`
 
-	result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 98.0, nil, false, nil)
+	result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 0.15, 98.0, nil, false, nil)
 	if err != nil {
 		t.Fatalf("CompareLayoutTrees failed: %v", err)
 	}
@@ -600,7 +600,7 @@ func TestLayoutTree_IgnoreRegion(t *testing.T) {
 	// (500,440) and (750,460) but not the header center (500,50): the banners
 	// are excluded from both sides and only the header pair is compared.
 	regions := []Region{{X: 400, Y: 400, W: 500, H: 100}}
-	result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, regions)
+	result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, regions)
 	if err != nil {
 		t.Fatalf("CompareLayoutTrees failed: %v", err)
 	}
@@ -624,7 +624,7 @@ func TestLayoutTree_IgnoreRegion(t *testing.T) {
 	// neither center point: nothing is excluded (center-point semantics) and
 	// the shifted banner pair keeps the comparison in mismatch.
 	overlap := []Region{{X: 600, Y: 400, W: 100, H: 100}}
-	resultOverlap, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, overlap)
+	resultOverlap, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, overlap)
 	if err != nil {
 		t.Fatalf("CompareLayoutTrees failed: %v", err)
 	}
@@ -641,7 +641,7 @@ func TestLayoutTree_IgnoreRegion(t *testing.T) {
 	// A region containing every node center excludes all nodes on both sides
 	// and rides the existing "skipped" judgement (like ignore_nodes).
 	all := []Region{{X: 0, Y: 0, W: 2000, H: 2000}}
-	resultAll, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, all)
+	resultAll, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, all)
 	if err != nil {
 		t.Fatalf("CompareLayoutTrees failed: %v", err)
 	}
@@ -679,7 +679,7 @@ func TestLayoutTree_UnmatchedIgnoreRegions(t *testing.T) {
 	// Typo-like coordinates far from every node center: nothing is excluded
 	// and the region is reported so the caller can see the ignore did not apply.
 	miss := []Region{{X: 10, Y: 800, W: 50, H: 50}}
-	result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, miss)
+	result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, miss)
 	if err != nil {
 		t.Fatalf("CompareLayoutTrees failed: %v", err)
 	}
@@ -696,7 +696,7 @@ func TestLayoutTree_UnmatchedIgnoreRegions(t *testing.T) {
 		{X: 400, Y: 400, W: 500, H: 100},
 		{X: 10, Y: 800, W: 50, H: 50},
 	}
-	resultMixed, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, mixed)
+	resultMixed, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, mixed)
 	if err != nil {
 		t.Fatalf("CompareLayoutTrees failed: %v", err)
 	}
@@ -713,7 +713,7 @@ func TestLayoutTree_UnmatchedIgnoreRegions(t *testing.T) {
 		{X: 0, Y: 0, W: 2000, H: 2000},
 		{X: 10, Y: 800, W: 50, H: 50},
 	}
-	resultSkipped, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, coverAndMiss)
+	resultSkipped, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, coverAndMiss)
 	if err != nil {
 		t.Fatalf("CompareLayoutTrees failed: %v", err)
 	}
@@ -760,7 +760,7 @@ func TestLayoutTree_IgnoreNodesWildcard(t *testing.T) {
 		// ('ad-banner-*') directly, and the Web selectors ('.ad-banner-*')
 		// through their cleaned values: all four ad nodes are excluded and
 		// only the header pair remains to compare.
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, []string{"ad-*"}, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"ad-*"}, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -783,7 +783,7 @@ func TestLayoutTree_IgnoreNodesWildcard(t *testing.T) {
 		// but its cleaned form 'ad-ba' matches the Figma names 'ad-banner-*'
 		// and the cleaned Web selectors (raw/clean duality, same as exact
 		// matching).
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, []string{".ad-ba*"}, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{".ad-ba*"}, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -798,7 +798,7 @@ func TestLayoutTree_IgnoreNodesWildcard(t *testing.T) {
 	t.Run("unmatched_prefix_reported", func(t *testing.T) {
 		// A prefix matching no node value excludes nothing and is reported in
 		// unmatched_ignores so that typos stay noticeable.
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, []string{"zz-*"}, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"zz-*"}, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -814,7 +814,7 @@ func TestLayoutTree_IgnoreNodesWildcard(t *testing.T) {
 		// '*' that is not trailing keeps exact-match semantics: 'ad-*-1' is
 		// not a wildcard, matches no node, excludes nothing and is reported in
 		// unmatched_ignores.
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, []string{"ad-*-1"}, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"ad-*-1"}, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -852,7 +852,7 @@ func TestLayoutTree_IgnoredParentKeepsRelativeCoords(t *testing.T) {
 	]`
 
 	t.Run("one_side_parent_ignored", func(t *testing.T) {
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, []string{"P"}, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"P"}, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -871,7 +871,7 @@ func TestLayoutTree_IgnoredParentKeepsRelativeCoords(t *testing.T) {
 	})
 
 	t.Run("both_sides_parent_ignored", func(t *testing.T) {
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, []string{"dyn-container"}, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"dyn-container"}, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -912,7 +912,7 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 			{"selector":".logo","x":10,"y":10,"w":0,"h":0,"parent":"#header"}
 		]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -939,7 +939,7 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 			{"selector":".logo","x":10,"y":10,"w":0,"h":0,"parent":"#header"}
 		]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -959,7 +959,7 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 			{"selector":".logo","x":10,"y":10,"w":100,"h":80,"parent":"#header"}
 		]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -973,7 +973,7 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 		figmaJSON := `[{"id":"1","name":"header","x":0,"y":0,"w":0,"h":0}]`
 		webJSON := `[{"selector":"#header","x":0,"y":0,"w":0,"h":0}]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -986,7 +986,7 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 		figmaJSON := `[{"id":"1","name":"header","x":0,"y":0,"w":1000,"h":100}]`
 		webJSON := `[{"selector":"#header","x":0,"y":0,"w":1000,"h":100}]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -1008,7 +1008,7 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 			{"selector":"b","x":0,"y":0,"w":0,"h":0}
 		]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -1024,7 +1024,7 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 		figmaJSON := `[{"id":"1","name":"header","x":0,"y":0,"w":1000,"h":0}]`
 		webJSON := `[{"selector":"#header","x":0,"y":0,"w":1000,"h":0}]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -1044,7 +1044,7 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 		figmaJSON := `[{"id":"1","name":"header","x":0,"y":0,"w":0,"h":100}]`
 		webJSON := `[{"selector":"#header","x":0,"y":0,"w":0,"h":100}]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -1134,7 +1134,7 @@ func TestLayoutTree_RequiredFieldsValidation(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := CompareLayoutTrees(tc.figmaJSON, tc.webJSON, tolerance, passRate, nil, false, nil)
+			_, err := CompareLayoutTrees(tc.figmaJSON, tc.webJSON, tolerance, tolerance, passRate, nil, false, nil)
 			if err == nil {
 				t.Fatal("expected input error for invalid layout node fields")
 			}
@@ -1150,7 +1150,7 @@ func TestLayoutTree_RequiredFieldsValidation(t *testing.T) {
 	t.Run("explicit_zero_geometry_allowed", func(t *testing.T) {
 		figmaJSON := `[{"id":"1","name":"Collapsed","x":0,"y":0,"w":0,"h":0}]`
 		webJSON := `[{"selector":".collapsed","x":0,"y":0,"w":0,"h":0}]`
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("explicit 0 geometry must remain valid: %v", err)
 		}
@@ -1187,11 +1187,11 @@ func TestLayoutTree_DuplicateIdentifiers(t *testing.T) {
 			{"id":"2","name":"logo","x":10,"y":10,"w":100,"h":80,"parent":"1"}
 		]`
 
-		dup, err := CompareLayoutTrees(figmaDup, webJSON, tolerance, passRate, nil, false, nil)
+		dup, err := CompareLayoutTrees(figmaDup, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees (dup) failed: %v", err)
 		}
-		unique, err := CompareLayoutTrees(figmaUnique, webJSON, tolerance, passRate, nil, false, nil)
+		unique, err := CompareLayoutTrees(figmaUnique, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees (unique) failed: %v", err)
 		}
@@ -1226,11 +1226,11 @@ func TestLayoutTree_DuplicateIdentifiers(t *testing.T) {
 			{"selector":".logo","x":10,"y":10,"w":100,"h":80,"parent":"#header"}
 		]`
 
-		dup, err := CompareLayoutTrees(figmaJSON, webDup, tolerance, passRate, nil, false, nil)
+		dup, err := CompareLayoutTrees(figmaJSON, webDup, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees (dup) failed: %v", err)
 		}
-		unique, err := CompareLayoutTrees(figmaJSON, webUnique, tolerance, passRate, nil, false, nil)
+		unique, err := CompareLayoutTrees(figmaJSON, webUnique, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees (unique) failed: %v", err)
 		}
@@ -1264,7 +1264,7 @@ func TestLayoutTree_DuplicateIdentifiers(t *testing.T) {
 			{"selector":".x","x":0,"y":0,"w":50,"h":50},
 			{"selector":".x","x":0,"y":0,"w":50,"h":50}
 		]`
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -1288,7 +1288,7 @@ func TestLayoutTree_DuplicateIdentifiers(t *testing.T) {
 			{"selector":".card","x":0,"y":0,"w":50,"h":50},
 			{"selector":".row","x":0,"y":0,"w":50,"h":50}
 		]`
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -1307,7 +1307,7 @@ func TestLayoutTree_DuplicateIdentifiers(t *testing.T) {
 			{"selector":".ad","x":0,"y":0,"w":50,"h":50},
 			{"selector":".ad","x":10,"y":10,"w":50,"h":50}
 		]`
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, []string{".ad"}, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{".ad"}, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -1334,7 +1334,7 @@ func TestLayoutTree_UnresolvedParentRefs(t *testing.T) {
 			{"selector":".logo","x":10,"y":10,"w":100,"h":80,"parent":".foo"}
 		]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -1359,7 +1359,7 @@ func TestLayoutTree_UnresolvedParentRefs(t *testing.T) {
 			{"selector":".logo","x":10,"y":10,"w":100,"h":80,"parent":"#header"}
 		]`
 
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -1380,7 +1380,7 @@ func TestLayoutTree_SelfReferentialParentNoFalseMatch(t *testing.T) {
 	figmaJSON := `[{"id":"1","name":"A","x":0,"y":0,"w":100,"h":100,"parent":"1"}]`
 	webJSON := `[{"selector":"A","x":900,"y":900,"w":400,"h":400,"parent":"A"}]`
 
-	result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+	result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 	if err != nil {
 		t.Fatalf("CompareLayoutTrees failed: %v", err)
 	}
@@ -1445,7 +1445,7 @@ func TestLayoutTree_NegativeWidthHeightIsError(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := CompareLayoutTrees(tc.figmaJSON, tc.webJSON, tolerance, passRate, nil, false, nil)
+			_, err := CompareLayoutTrees(tc.figmaJSON, tc.webJSON, tolerance, tolerance, passRate, nil, false, nil)
 			if err == nil {
 				t.Fatal("expected input error for negative width/height")
 			}
@@ -1461,7 +1461,7 @@ func TestLayoutTree_NegativeWidthHeightIsError(t *testing.T) {
 	t.Run("zero_size_allowed", func(t *testing.T) {
 		figmaJSON := `[{"id":"1","name":"Collapsed","x":0,"y":0,"w":0,"h":0}]`
 		webJSON := `[{"selector":".collapsed","x":0,"y":0,"w":0,"h":0}]`
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("zero w/h must remain valid: %v", err)
 		}
@@ -1482,7 +1482,7 @@ func TestLayoutTree_NullArrayElementIsError(t *testing.T) {
 	validWeb := `[{"selector":"A","x":0,"y":0,"w":100,"h":100}]`
 
 	t.Run("figma_null", func(t *testing.T) {
-		_, err := CompareLayoutTrees(`[{"id":"1","name":"A","x":0,"y":0,"w":100,"h":100},null]`, validWeb, tolerance, passRate, nil, false, nil)
+		_, err := CompareLayoutTrees(`[{"id":"1","name":"A","x":0,"y":0,"w":100,"h":100},null]`, validWeb, tolerance, tolerance, passRate, nil, false, nil)
 		if err == nil {
 			t.Fatal("expected parse error for null Figma array element")
 		}
@@ -1496,7 +1496,7 @@ func TestLayoutTree_NullArrayElementIsError(t *testing.T) {
 	})
 
 	t.Run("web_null", func(t *testing.T) {
-		_, err := CompareLayoutTrees(validFigma, `[null,{"selector":"A","x":0,"y":0,"w":100,"h":100}]`, tolerance, passRate, nil, false, nil)
+		_, err := CompareLayoutTrees(validFigma, `[null,{"selector":"A","x":0,"y":0,"w":100,"h":100}]`, tolerance, tolerance, passRate, nil, false, nil)
 		if err == nil {
 			t.Fatal("expected parse error for null Web array element")
 		}
@@ -1522,7 +1522,7 @@ func TestLayoutTree_TypeMismatchIncludesElementIndex(t *testing.T) {
 	t.Run("figma_w_string", func(t *testing.T) {
 		_, err := CompareLayoutTrees(
 			`[{"id":"1","name":"A","x":0,"y":0,"w":100,"h":100},{"id":"2","name":"B","x":0,"y":100,"w":"50","h":50}]`,
-			validWeb, tolerance, passRate, nil, false, nil)
+			validWeb, tolerance, tolerance, passRate, nil, false, nil)
 		if err == nil {
 			t.Fatal("expected parse error for Figma w type mismatch")
 		}
@@ -1535,7 +1535,7 @@ func TestLayoutTree_TypeMismatchIncludesElementIndex(t *testing.T) {
 	t.Run("web_w_string", func(t *testing.T) {
 		_, err := CompareLayoutTrees(validFigma,
 			`[{"selector":"A","x":0,"y":0,"w":100,"h":100},{"selector":"B","x":0,"y":100,"w":"50","h":50}]`,
-			tolerance, passRate, nil, false, nil)
+			tolerance, tolerance, passRate, nil, false, nil)
 		if err == nil {
 			t.Fatal("expected parse error for Web w type mismatch")
 		}
@@ -1604,7 +1604,7 @@ func TestLayoutTree_ShapeMismatchGuidesArrayFormat(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := CompareLayoutTrees(tc.figma, tc.web, tolerance, passRate, nil, false, nil)
+			_, err := CompareLayoutTrees(tc.figma, tc.web, tolerance, tolerance, passRate, nil, false, nil)
 			if err == nil {
 				t.Fatal("expected a shape error")
 			}
@@ -1627,7 +1627,7 @@ func TestLayoutTree_ShapeMismatchGuidesArrayFormat(t *testing.T) {
 	t.Run("field_type_mismatch_kept", func(t *testing.T) {
 		_, err := CompareLayoutTrees(
 			`[{"id":"1","name":"A","x":0,"y":0,"w":"100","h":100}]`,
-			validWeb, tolerance, passRate, nil, false, nil)
+			validWeb, tolerance, tolerance, passRate, nil, false, nil)
 		if err == nil {
 			t.Fatal("expected a field type error")
 		}
@@ -1654,7 +1654,7 @@ func TestLayoutTree_UTF8BOMStripped(t *testing.T) {
 	webJSON := `[{"selector":"A","x":0,"y":0,"w":100,"h":100}]`
 
 	t.Run("without_bom", func(t *testing.T) {
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -1664,7 +1664,7 @@ func TestLayoutTree_UTF8BOMStripped(t *testing.T) {
 	})
 
 	t.Run("with_bom", func(t *testing.T) {
-		result, err := CompareLayoutTrees("\uFEFF"+figmaJSON, "\uFEFF"+webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees("\uFEFF"+figmaJSON, "\uFEFF"+webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed with BOM-prefixed JSON: %v", err)
 		}
@@ -1789,7 +1789,7 @@ func TestLayoutTree_IgnoredNodes(t *testing.T) {
 	]`
 
 	t.Run("ignore_nodes_lists_excluded_ids", func(t *testing.T) {
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, []string{"Button", "#date-banner"}, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"Button", "#date-banner"}, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -1804,7 +1804,7 @@ func TestLayoutTree_IgnoredNodes(t *testing.T) {
 
 	t.Run("ignore_region_lists_excluded_ids", func(t *testing.T) {
 		regions := []Region{{X: 0, Y: 0, W: 120, H: 50}}
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, regions)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, regions)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -1818,7 +1818,7 @@ func TestLayoutTree_IgnoredNodes(t *testing.T) {
 	})
 
 	t.Run("skipped_includes_ignored_nodes", func(t *testing.T) {
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, []string{"Button", "header", "#date-banner", "#header"}, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"Button", "header", "#date-banner", "#header"}, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -1835,7 +1835,7 @@ func TestLayoutTree_IgnoredNodes(t *testing.T) {
 	})
 
 	t.Run("no_ignores_omits_list", func(t *testing.T) {
-		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, passRate, nil, false, nil)
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
 		if err != nil {
 			t.Fatalf("CompareLayoutTrees failed: %v", err)
 		}
@@ -1922,4 +1922,85 @@ func TestRelativeCoords_FigmaWebSymmetric(t *testing.T) {
 		t.Errorf("without parent: Figma=(%v,%v,%v,%v,%v) Web=(%v,%v,%v,%v,%v)",
 			fx, fy, fw, fh, fAbs, wx, wy, ww, wh, wAbs)
 	}
+}
+
+// TestLayoutTree_AbsoluteTolerancePx verifies that pairs compared in absolute
+// pixel space (no usable parent) are judged by absoluteTolerancePx in px,
+// while pairs compared as parent ratios keep using tolerance. The parentless
+// pair below differs by exactly 2.0px in x (diff = 2.0), which no threshold
+// in 0.0-1.0 can accept, so it isolates the px branch.
+func TestLayoutTree_AbsoluteTolerancePx(t *testing.T) {
+	figmaJSON := `[{"id":"1","name":"cta","x":10,"y":0,"w":100,"h":50}]`
+	webJSON := `[{"selector":"cta","x":12,"y":0,"w":100,"h":50}]`
+
+	t.Run("within_px_tolerance_matches", func(t *testing.T) {
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 2.5, 98.0, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.MatchedNodes != 1 || result.Status != "success" {
+			t.Errorf("2.0px diff with absoluteTolerancePx=2.5 should match, got matched=%d status=%s", result.MatchedNodes, result.Status)
+		}
+		if result.AbsoluteModePairs != 1 {
+			t.Errorf("Expected absolute_mode_pairs=1, got %d", result.AbsoluteModePairs)
+		}
+		joined := strings.Join(result.Details, "\n")
+		if !strings.Contains(joined, "set absolute_tolerance_px to tune it") {
+			t.Errorf("details should hint at absolute_tolerance_px, got %q", joined)
+		}
+	})
+
+	t.Run("exact_px_tolerance_matches", func(t *testing.T) {
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 2.0, 98.0, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.MatchedNodes != 1 {
+			t.Errorf("diff equal to absoluteTolerancePx should match (<=), got matched=%d", result.MatchedNodes)
+		}
+	})
+
+	t.Run("beyond_px_tolerance_reports_px_tolerance", func(t *testing.T) {
+		// threshold=1.0 (the maximum ratio tolerance) must not rescue a 2.0px
+		// absolute diff when absoluteTolerancePx=0.15, and the reported
+		// tolerance must be the px value actually applied.
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, 1.0, 0.15, 98.0, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.MatchedNodes != 0 {
+			t.Fatalf("2.0px diff with absoluteTolerancePx=0.15 should not match, got matched=%d", result.MatchedNodes)
+		}
+		if len(result.MismatchedPairs) != 1 || result.MismatchedPairs[0].Tolerance == nil || *result.MismatchedPairs[0].Tolerance != 0.15 {
+			t.Errorf("mismatched_pairs tolerance should be the applied px tolerance 0.15, got %+v", result.MismatchedPairs)
+		}
+		if len(result.MismatchedPairs) == 1 && result.MismatchedPairs[0].Space != "absolute" {
+			t.Errorf("mismatched_pairs space should be absolute, got %q", result.MismatchedPairs[0].Space)
+		}
+		joined := strings.Join(result.Details, "\n")
+		if !strings.Contains(joined, "exceeds tolerance 0.15") {
+			t.Errorf("mismatch detail should report the applied px tolerance, got %q", joined)
+		}
+	})
+
+	t.Run("relative_pair_ignores_px_tolerance", func(t *testing.T) {
+		// Child differs by 0.05 in parent ratio (20px / 400px parent). A huge
+		// absoluteTolerancePx must not rescue a relative pair; only the root
+		// parent pair (identical boxes) matches.
+		figmaRel := `[
+			{"id":"P","name":"P","x":0,"y":0,"w":400,"h":400},
+			{"id":"1","name":"A","x":100,"y":0,"w":50,"h":50,"parent":"P"}
+		]`
+		webRel := `[
+			{"selector":"P","x":0,"y":0,"w":400,"h":400},
+			{"selector":"A","x":120,"y":0,"w":50,"h":50,"parent":"P"}
+		]`
+		result, err := CompareLayoutTrees(figmaRel, webRel, 0.01, 1000.0, 98.0, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.MatchedNodes != 1 {
+			t.Errorf("relative child diff 0.05 > tolerance 0.01 should mismatch despite absoluteTolerancePx=1000, got matched=%d", result.MatchedNodes)
+		}
+	})
 }

@@ -184,6 +184,12 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
           description: "Minimum layout_tree match percentage from 0.0 to 100.0; default 98.0",
         }),
       ),
+      absolute_tolerance_px: Type.Optional(
+        Type.Number({
+          description:
+            "For 'layout_tree' only: tolerance in pixels (>= 0) applied to pairs compared in absolute pixel space (no usable parent, or a parent with zero width/height), where 'threshold' would otherwise apply as raw px. Pairs compared as parent ratios still use 'threshold' (0.0 to 1.0). When omitted, the effective 'threshold' value is used as px, so with the default threshold (0.15) absolute pairs keep the previous 0.15px behavior. Passing it in another mode is rejected. The effective value is echoed as 'absolute_tolerance_px' in the response.",
+        }),
+      ),
       max_diff_pixels: Type.Optional(
         Type.Integer({
           description: "Maximum differing pixels allowed in strict mode; default 0",

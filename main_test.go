@@ -8413,3 +8413,88 @@ func TestResolveImagePair(t *testing.T) {
 		})
 	}
 }
+
+// TestLayoutTreeAbsoluteTolerancePxHandler は absolute_tolerance_px の配線を固定する:
+// 親なしペアの 2.0px 差は px 許容差で一致し、実効値が応答へ echo される。
+// 未指定時は threshold の値が px として使われ（既定 threshold=0.15 では従来の
+// 0.15px）、負値はエラー、layout_tree 以外ではモード非対応エラーになる。
+func TestLayoutTreeAbsoluteTolerancePxHandler(t *testing.T) {
+	figmaLayout := `[{"id":"1","name":"cta","x":10,"y":0,"w":100,"h":50}]`
+	webLayout := `[{"selector":"cta","x":12,"y":0,"w":100,"h":50}]`
+
+	call := func(args map[string]any) *mcp.CallToolResult {
+		t.Helper()
+		res, err := compareDesignHandler(context.Background(), mcp.CallToolRequest{
+			Params: mcp.CallToolParams{Arguments: args},
+		})
+		if err != nil {
+			t.Fatalf("handler failed: %v", err)
+		}
+		return res
+	}
+	decode := func(res *mcp.CallToolResult) map[string]any {
+		t.Helper()
+		var result map[string]any
+		if err := json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result); err != nil {
+			t.Fatalf("result is not JSON: %v (%q)", err, res.Content[0].(mcp.TextContent).Text)
+		}
+		return result
+	}
+	base := func() map[string]any {
+		return map[string]any{"mode": "layout_tree", "figma_layout": figmaLayout, "web_layout": webLayout}
+	}
+
+	t.Run("explicit_px_tolerance_matches_and_echoes", func(t *testing.T) {
+		args := base()
+		args["absolute_tolerance_px"] = 2.5
+		result := decode(call(args))
+		if result["status"] != "success" {
+			t.Errorf("2.0px diff with absolute_tolerance_px=2.5 should succeed, got %v", result["status"])
+		}
+		if got := result["absolute_tolerance_px"]; got != 2.5 {
+			t.Errorf("echoed absolute_tolerance_px=%v, want 2.5", got)
+		}
+		if got := result["effective_threshold"]; got != 0.15 {
+			t.Errorf("effective_threshold=%v, want default 0.15", got)
+		}
+	})
+
+	t.Run("omitted_falls_back_to_threshold_as_px", func(t *testing.T) {
+		result := decode(call(base()))
+		if result["status"] != "mismatch" {
+			t.Errorf("2.0px diff without absolute_tolerance_px should mismatch, got %v", result["status"])
+		}
+		if got := result["absolute_tolerance_px"]; got != 0.15 {
+			t.Errorf("echoed absolute_tolerance_px=%v, want 0.15 (default threshold as px)", got)
+		}
+
+		args := base()
+		args["threshold"] = 0.05
+		result = decode(call(args))
+		if got := result["absolute_tolerance_px"]; got != 0.05 {
+			t.Errorf("echoed absolute_tolerance_px=%v, want 0.05 (explicit threshold as px)", got)
+		}
+	})
+
+	t.Run("negative_rejected", func(t *testing.T) {
+		args := base()
+		args["absolute_tolerance_px"] = -1.0
+		res := call(args)
+		if !res.IsError {
+			t.Fatalf("negative absolute_tolerance_px should be an error, got %q", res.Content[0].(mcp.TextContent).Text)
+		}
+		if got := res.Content[0].(mcp.TextContent).Text; !strings.Contains(got, "absolute_tolerance_px for layout_tree mode must be >= 0") {
+			t.Errorf("error should state the >= 0 constraint, got %q", got)
+		}
+	})
+
+	t.Run("unsupported_in_other_mode", func(t *testing.T) {
+		res := call(map[string]any{"mode": "strict", "absolute_tolerance_px": 2.5})
+		if !res.IsError {
+			t.Fatalf("absolute_tolerance_px in strict mode should be an error, got %q", res.Content[0].(mcp.TextContent).Text)
+		}
+		if got := res.Content[0].(mcp.TextContent).Text; !strings.Contains(got, "parameter 'absolute_tolerance_px' is not supported in mode 'strict'") {
+			t.Errorf("error should name the unsupported mode, got %q", got)
+		}
+	})
+}
