@@ -1058,6 +1058,79 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 			t.Errorf("Expected ZeroGeometryWarning=%q for w-only-zero majority, got %q", wantBothWarning, result.ZeroGeometryWarning)
 		}
 	})
+
+	t.Run("ignored_zero_geometry_no_warning", func(t *testing.T) {
+		// w/h=0 が過半数だが、そのノードを ignore_nodes で除外し残りが一致する場合は警告しない。
+		figmaJSON := `[
+			{"id":"1","name":"header","x":0,"y":0,"w":1000,"h":100},
+			{"id":"2","name":"hidden-1","x":10,"y":10,"w":0,"h":0},
+			{"id":"3","name":"hidden-2","x":20,"y":20,"w":0,"h":0}
+		]`
+		webJSON := `[
+			{"selector":"#header","x":0,"y":0,"w":1000,"h":100},
+			{"selector":".hidden-1","x":10,"y":10,"w":0,"h":0},
+			{"selector":".hidden-2","x":20,"y":20,"w":0,"h":0}
+		]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"hidden-1", "hidden-2"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.Status != "success" {
+			t.Errorf("Expected status 'success' after ignoring zero-geometry nodes, got '%s'", result.Status)
+		}
+		if result.MatchRate != 100.0 {
+			t.Errorf("Expected match_rate 100%% for remaining node, got %.1f%%", result.MatchRate)
+		}
+		if result.IgnoredCount != 4 {
+			t.Errorf("Expected IgnoredCount=4 (hidden nodes on both sides), got %d", result.IgnoredCount)
+		}
+		if result.ZeroGeometryWarning != "" {
+			t.Errorf("Expected no ZeroGeometryWarning after ignoring zero-geometry majority, got %q", result.ZeroGeometryWarning)
+		}
+	})
+
+	t.Run("region_ignored_zero_geometry_no_warning", func(t *testing.T) {
+		// ignore_region でゼロ幾何ノードを除外した場合も警告しない。
+		figmaJSON := `[
+			{"id":"1","name":"header","x":0,"y":0,"w":1000,"h":100},
+			{"id":"2","name":"hidden-1","x":10,"y":10,"w":0,"h":0},
+			{"id":"3","name":"hidden-2","x":20,"y":20,"w":0,"h":0}
+		]`
+		webJSON := `[
+			{"selector":"#header","x":0,"y":0,"w":1000,"h":100},
+			{"selector":".hidden-1","x":10,"y":10,"w":0,"h":0},
+			{"selector":".hidden-2","x":20,"y":20,"w":0,"h":0}
+		]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, []Region{{X: 0, Y: 0, W: 100, H: 100}})
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.IgnoredCount != 4 {
+			t.Errorf("Expected IgnoredCount=4 (hidden nodes on both sides), got %d", result.IgnoredCount)
+		}
+		if result.ZeroGeometryWarning != "" {
+			t.Errorf("Expected no ZeroGeometryWarning after region-excluding zero-geometry majority, got %q", result.ZeroGeometryWarning)
+		}
+	})
+
+	t.Run("all_zero_geometry_ignored_no_warning_skipped", func(t *testing.T) {
+		// 全件を ignore_nodes で除外した場合は skipped となり、警告は出ない。
+		figmaJSON := `[{"id":"1","name":"hidden","x":0,"y":0,"w":0,"h":0}]`
+		webJSON := `[{"selector":".hidden","x":0,"y":0,"w":0,"h":0}]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"hidden"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.Status != "skipped" {
+			t.Errorf("Expected status 'skipped' when all nodes are ignored, got '%s'", result.Status)
+		}
+		if result.ZeroGeometryWarning != "" {
+			t.Errorf("Expected no ZeroGeometryWarning when all zero-geometry nodes are ignored, got %q", result.ZeroGeometryWarning)
+		}
+	})
 }
 
 // TestLayoutTree_RequiredFieldsValidation verifies that layout_tree input
