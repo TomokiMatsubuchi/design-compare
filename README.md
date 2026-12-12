@@ -330,9 +330,11 @@ base64 -w0 a.png | ./design-compare --mode strict --image-a-base64 - --image-b b
 
 既定では応答 JSON の `diff_image` に base64 PNG が入ります。ターミナルや CI で合否だけを見る場合は `--generate-diff=false`、不一致時だけ画像が欲しい場合は `--diff-on-mismatch` を使ってください（CLI の既定値は MCP と同じで変えていません）。
 
-主なフラグ: `--mode` / `--image-a` / `--image-b` / `--image-a-base64` / `--image-b-base64` / `--figma-layout` / `--web-layout` / `--figma-layout-file` / `--web-layout-file` / `--threshold` / `--min-match` / `--pass-rate` / `--max-diff-pixels` / `--include-aa` / `--ignore-region` / `--generate-diff` / `--viewport-preset` / `--viewport-width` / `--viewport-height` / `--ignore-nodes` / `--count-extra-web` / `--max-details` / `--diff-on-mismatch` / `--diff-image-content` / `--diff-image-out` / `--version`
+主なフラグ: `--mode` / `--image-a` / `--image-b` / `--image-a-base64` / `--image-b-base64` / `--figma-layout` / `--web-layout` / `--figma-layout-file` / `--web-layout-file` / `--threshold` / `--min-match` / `--pass-rate` / `--max-diff-pixels` / `--include-aa` / `--ignore-region` / `--generate-diff` / `--viewport-preset` / `--viewport-width` / `--viewport-height` / `--ignore-nodes` / `--count-extra-web` / `--max-details` / `--diff-on-mismatch` / `--diff-image-content` / `--diff-image-out` / `--fail-on-warnings` / `--version`
 
 真偽値フラグは `--include-aa`（値なしで true）または `--generate-diff=false` の形式で指定し、空白区切りの値（例: `--generate-diff false`）は受け付けません。位置引数や解釈できなかった引数はエラーになります。
+
+`--fail-on-warnings` は CLI 専用です。指定時は応答 JSON の `warnings` が非空なら stderr に `warnings present: ...` の 1 行を出し、終了コード 2 で終了します（JSON 本文と `status` は変えません）。未指定時の挙動は従来どおりで、警告付きの合格でも終了コード 0 になります。CI で終了コードだけを見る場合は、撮影失敗由来の空洞比較（真っ白スクショ同士など）を失敗として検知するためにこのフラグを指定してください。
 
 `--diff-image-out <path>` は CLI 専用です。指定時のみ応答 JSON の `diff_image`（PNG data URI）をデコードしてそのパスへ書き出し、stdout の JSON では `diff_image` を空文字にします（他のフィールドは変わりません）。`diff_image` が空のときは書き出さず stderr にその旨を出します。書き出しに失敗したときは stderr にエラーを出して exit 1 とし、比較結果の JSON は出しません。`--diff-image-content` は CLI でも受け付けますが、CLI の出力は JSON テキストのみのため MCP の image コンテンツブロックは出ません（MCP と同じ引数をスクリプトで共有できるようにするための対称性フラグです。差分 PNG は応答 JSON の `diff_image`、または `--diff-image-out` で得てください）。入力側の `image_a_base64` / `image_b_base64` / `figma_layout` / `web_layout` はそれぞれ `--image-a-base64` / `--image-b-base64` / `--figma-layout` / `--web-layout` で渡せます。`--image-a-base64 -` / `--image-b-base64 -` とすると値の代わりに標準入力から base64 を読みます（両方を `-` にはできません）。大きな画像はシェル引数として渡すと execve の引数長上限で起動自体が失敗するため、stdin 経由を推奨します。
 

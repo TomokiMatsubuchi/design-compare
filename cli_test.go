@@ -38,6 +38,7 @@ func TestParseCLIArgsMapsFlags(t *testing.T) {
 		"--ignore-region", "0,0,1,1",
 		"--generate-diff=false",
 		"--diff-image-out", "out.png",
+		"--fail-on-warnings",
 		"--diff-image-content",
 	}, io.Discard, &stderr)
 	if err != nil {
@@ -48,6 +49,12 @@ func TestParseCLIArgsMapsFlags(t *testing.T) {
 	}
 	if _, ok := got["diff_image_out"]; ok {
 		t.Errorf("diff-image-out must not enter toolArgs: %v", got)
+	}
+	if !opts.FailOnWarnings {
+		t.Errorf("FailOnWarnings should be true when --fail-on-warnings is given: %+v", opts)
+	}
+	if _, ok := got["fail_on_warnings"]; ok {
+		t.Errorf("fail-on-warnings must not enter toolArgs: %v", got)
 	}
 	if got["mode"] != "strict" {
 		t.Errorf("mode=%v", got["mode"])
@@ -171,6 +178,9 @@ func TestParseCLIArgsOmitsUnsetFlags(t *testing.T) {
 	}
 	if opts.DiffImageOut != "" {
 		t.Errorf("unset DiffImageOut should be empty, got %q", opts.DiffImageOut)
+	}
+	if opts.FailOnWarnings {
+		t.Errorf("unset FailOnWarnings should be false, got %+v", opts)
 	}
 	for _, key := range []string{
 		"threshold", "min_match", "pass_rate", "max_diff_pixels", "include_aa",
@@ -960,6 +970,76 @@ func TestExitCodeFromResultJSON(t *testing.T) {
 	}
 	if got := exitCodeFromResultJSON(`not json`); got != exitError {
 		t.Errorf("invalid json -> %d", got)
+	}
+}
+
+// TestRunCLIFailOnWarnings は --fail-on-warnings 指定時のみ、warnings 非空の
+// 合格応答を exit 2 にする (Issue #967)。JSON 本文と status は変えない。
+func TestRunCLIFailOnWarnings(t *testing.T) {
+	tmp := t.TempDir()
+	pathWhite := saveTempImage(t, tmp, "white.png", generateSolidImage(200, 200, color.White))
+	pathBlack := saveTempImage(t, tmp, "black.png", generateSolidImage(200, 200, color.Black))
+	pathSplitA := saveTempImage(t, tmp, "split-a.png", generateSplitImage(200, 200, color.White, color.Black))
+	pathSplitB := saveTempImage(t, tmp, "split-b.png", generateSplitImage(200, 200, color.White, color.Black))
+
+	run := func(args []string) (int, string, string) {
+		var stdout, stderr bytes.Buffer
+		code := runCLIWithIO(args, strings.NewReader(""), &stdout, &stderr)
+		return code, stdout.String(), stderr.String()
+	}
+	statusOf := func(stdout string) string {
+		var result map[string]any
+		if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+			t.Fatalf("stdout is not JSON: %v\n%s", err, stdout)
+		}
+		status, _ := result["status"].(string)
+		return status
+	}
+	baseArgs := []string{"--mode", "perceptual", "--image-a", pathWhite, "--image-b", pathBlack, "--generate-diff=false"}
+
+	// 未指定: warnings 付きでも従来どおり exit 0 で、stderr の行も出ない。
+	code, stdout, stderr := run(baseArgs)
+	if code != exitSuccess {
+		t.Fatalf("without --fail-on-warnings exit=%d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if got := statusOf(stdout); got != "success" {
+		t.Errorf("status=%q, want success (unchanged)", got)
+	}
+	if strings.Contains(stderr, "warnings present:") {
+		t.Errorf("stderr must not contain the warnings line without the flag, got %q", stderr)
+	}
+
+	// 指定: 同じ JSON のまま exit 2、stderr に "warnings present: ..." が 1 行。
+	code, stdout, stderr = run(append(append([]string{}, baseArgs...), "--fail-on-warnings"))
+	if code != exitMismatch {
+		t.Fatalf("with --fail-on-warnings exit=%d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if got := statusOf(stdout); got != "success" {
+		t.Errorf("status=%q, want success (unchanged by the flag)", got)
+	}
+	if n := strings.Count(stderr, "warnings present:"); n != 1 {
+		t.Errorf("stderr should contain exactly one warnings line, got %d in %q", n, stderr)
+	}
+	if !strings.Contains(stderr, "warnings present: degenerate aHash: image A is uniform") {
+		t.Errorf("stderr should name the warning, got %q", stderr)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(stderr), "perceptual match may be unreliable") {
+		t.Errorf("warnings line should list all warnings joined on one line, got %q", stderr)
+	}
+
+	// 指定しても warnings が無ければ exit 0 のまま。
+	code, stdout, stderr = run([]string{
+		"--mode", "perceptual", "--image-a", pathSplitA, "--image-b", pathSplitB,
+		"--generate-diff=false", "--fail-on-warnings",
+	})
+	if code != exitSuccess {
+		t.Fatalf("no warnings with --fail-on-warnings exit=%d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if got := statusOf(stdout); got != "success" {
+		t.Errorf("status=%q, want success", got)
+	}
+	if strings.Contains(stderr, "warnings present:") {
+		t.Errorf("stderr must not contain the warnings line when warnings is empty, got %q", stderr)
 	}
 }
 
