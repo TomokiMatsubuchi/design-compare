@@ -111,13 +111,18 @@ const zeroGeometryWarningMsgWeb = `Most Web nodes have zero width/height; check 
 // 変えない）だが、DuplicateWebSelectors に接頭辞なしの selector を初出順で返す。
 // DuplicateIdentifiers（Figma: '…' / Web: '…' 形式）と対象は同じで、mismatched_pairs の
 // web_selector と文字列加工なしに突き合わせられる形がこちら。
+// absoluteTolerancePx は、親が無い（または親の幅・高さが 0 の）ために生 px 空間で
+// 比較されたペアにだけ適用する L2 距離の許容差（単位 px）。相対比率で比較された
+// ペアには従来どおり tolerance（0.0–1.0 の比率）を使う。範囲検証は呼び出し元
+// (main.go) で行われるため、ここでは負値の補完は行わない。
+//
 // RoundMatchRateDisplay は表示 match_rate (%.2f) と同じ小数第2位に丸める。
 // 合否判定を表示桁と一致させるために使う。match_rate_value には適用しない。
 func RoundMatchRateDisplay(rate float64) float64 {
 	return math.Round(rate*100) / 100
 }
 
-func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, passRate float64, ignoreList []string, countExtraWeb bool, ignoreRegions []Region) (*LayoutTreeResult, error) {
+func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTolerancePx float64, passRate float64, ignoreList []string, countExtraWeb bool, ignoreRegions []Region) (*LayoutTreeResult, error) {
 	// tolerance / passRate の範囲検証は呼び出し元 (main.go) で行われるため、
 	// ここでは負値のデフォルト補完は不要。
 
@@ -407,8 +412,15 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, passRate f
 			absoluteModePairs++
 		}
 
-		// 許容誤差（tolerance）以内なら「テンプレートとして同じ位置・サイズで配置されている」と判定
-		if minDiff <= tolerance {
+		// 絶対座標（生 px）で比較したペアには px 許容差を、比率で比較したペアには
+		// tolerance を適用する。候補が無い場合 bestAbs は false のままとなり、
+		// minDiff は math.MaxFloat64 のため通常は一致しない。
+		pairTolerance := tolerance
+		if bestAbs {
+			pairTolerance = absoluteTolerancePx
+		}
+		// 許容誤差以内なら「テンプレートとして同じ位置・サイズで配置されている」と判定
+		if bestMatchIdx >= 0 && minDiff <= pairTolerance {
 			matchedCount++
 			// マッチしたWebノードを使用済みとしてマーク
 			if bestMatchIdx >= 0 {
@@ -446,7 +458,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, passRate f
 			// dx/dy/dw/dh の単位も空間に合わせて ratio / px を付ける。
 			var mismatchDetail string
 			if bestAbs {
-				mismatchDetail = fmt.Sprintf("Figma Node '%s' did not match closest Web element '%s': geometric diff %.2f exceeds tolerance %.2f (absolute: figma (px): x=%g y=%g w=%g h=%g / web (px): x=%g y=%g w=%g h=%g; dx: %.2f (px), dy: %.2f (px), dw: %.2f (px), dh: %.2f (px))", fn.Name, bestMatchSelector, minDiff, tolerance, fn.X, fn.Y, fn.W, fn.H, bestWeb.X, bestWeb.Y, bestWeb.W, bestWeb.H, bestDiffX, bestDiffY, bestDiffW, bestDiffH)
+				mismatchDetail = fmt.Sprintf("Figma Node '%s' did not match closest Web element '%s': geometric diff %.2f exceeds tolerance %.2f (absolute: figma (px): x=%g y=%g w=%g h=%g / web (px): x=%g y=%g w=%g h=%g; dx: %.2f (px), dy: %.2f (px), dw: %.2f (px), dh: %.2f (px))", fn.Name, bestMatchSelector, minDiff, pairTolerance, fn.X, fn.Y, fn.W, fn.H, bestWeb.X, bestWeb.Y, bestWeb.W, bestWeb.H, bestDiffX, bestDiffY, bestDiffW, bestDiffH)
 			} else {
 				mismatchDetail = fmt.Sprintf("Figma Node '%s' did not match closest Web element '%s': geometric diff %.2f exceeds tolerance %.2f (relative: compared as parent ratios (figma: x=%.3f y=%.3f w=%.3f h=%.3f / web: x=%.3f y=%.3f w=%.3f h=%.3f); dx: %.2f (ratio), dy: %.2f (ratio), dw: %.2f (ratio), dh: %.2f (ratio))", fn.Name, bestMatchSelector, minDiff, tolerance, bestCmpXF, bestCmpYF, bestCmpWF, bestCmpHF, bestCmpXW, bestCmpYW, bestCmpWW, bestCmpHW, bestDiffX, bestDiffY, bestDiffW, bestDiffH)
 			}
@@ -461,7 +473,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, passRate f
 				DH:          bestDiffH,
 				Space:       space,
 			})
-			tol := tolerance
+			tol := pairTolerance
 			mismatchedPairs = append(mismatchedPairs, MismatchPair{
 				FigmaName:     fn.Name,
 				WebSelector:   bestMatchSelector,
@@ -507,7 +519,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, passRate f
 
 	details := []string{summaryDetail}
 	if absoluteModePairs > 0 {
-		details = append(details, fmt.Sprintf("%d pairs were compared in absolute pixel space (no usable parent); tolerance applies to pixel units there", absoluteModePairs))
+		details = append(details, fmt.Sprintf("%d pairs were compared in absolute pixel space (no usable parent); tolerance applies to pixel units there; set absolute_tolerance_px to tune it", absoluteModePairs))
 	}
 	// 不一致と余分なWebノードを一致ペアより先に置く。ノード数が多いページで
 	// "Matched: …" の羅列の後ろに失敗行が埋もれないようにする。

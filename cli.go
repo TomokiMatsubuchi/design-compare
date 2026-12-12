@@ -23,29 +23,30 @@ var errShowVersion = errors.New("show version")
 // ツールエラー本文が MCP 名のまま出るとき、stderr へ CLI 側の直し方を追記する。
 // mode は英語エラー文 ("… mode …") に誤マッチしやすいため載せない。
 var mcpParamToCLIFlag = map[string]string{
-	"image_path_a":       "--image-a",
-	"image_path_b":       "--image-b",
-	"image_a_base64":     "--image-a-base64",
-	"image_b_base64":     "--image-b-base64",
-	"figma_layout":       "--figma-layout",
-	"web_layout":         "--web-layout",
-	"figma_layout_path":  "--figma-layout-file",
-	"web_layout_path":    "--web-layout-file",
-	"threshold":          "--threshold",
-	"min_match":          "--min-match",
-	"pass_rate":          "--pass-rate",
-	"max_diff_pixels":    "--max-diff-pixels",
-	"include_aa":         "--include-aa",
-	"ignore_region":      "--ignore-region",
-	"generate_diff":      "--generate-diff",
-	"viewport_preset":    "--viewport-preset",
-	"viewport_width":     "--viewport-width",
-	"viewport_height":    "--viewport-height",
-	"ignore_nodes":       "--ignore-nodes",
-	"count_extra_web":    "--count-extra-web",
-	"max_details":        "--max-details",
-	"diff_on_mismatch":   "--diff-on-mismatch",
-	"diff_image_content": "--diff-image-content",
+	"image_path_a":          "--image-a",
+	"image_path_b":          "--image-b",
+	"image_a_base64":        "--image-a-base64",
+	"image_b_base64":        "--image-b-base64",
+	"figma_layout":          "--figma-layout",
+	"web_layout":            "--web-layout",
+	"figma_layout_path":     "--figma-layout-file",
+	"web_layout_path":       "--web-layout-file",
+	"threshold":             "--threshold",
+	"min_match":             "--min-match",
+	"pass_rate":             "--pass-rate",
+	"absolute_tolerance_px": "--absolute-tolerance-px",
+	"max_diff_pixels":       "--max-diff-pixels",
+	"include_aa":            "--include-aa",
+	"ignore_region":         "--ignore-region",
+	"generate_diff":         "--generate-diff",
+	"viewport_preset":       "--viewport-preset",
+	"viewport_width":        "--viewport-width",
+	"viewport_height":       "--viewport-height",
+	"ignore_nodes":          "--ignore-nodes",
+	"count_extra_web":       "--count-extra-web",
+	"max_details":           "--max-details",
+	"diff_on_mismatch":      "--diff-on-mismatch",
+	"diff_image_content":    "--diff-image-content",
 }
 
 const (
@@ -288,6 +289,7 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	threshold := fs.Float64("threshold", 0, "Sensitivity threshold (mode-dependent; see compare_design)")
 	minMatch := fs.Float64("min-match", 0, "Minimum match percentage for perceptual/strict (maps to min_match)")
 	passRate := fs.Float64("pass-rate", 0, "Minimum match percentage for layout_tree (maps to pass_rate)")
+	absoluteTolerancePx := fs.Float64("absolute-tolerance-px", 0, "Pixel tolerance for absolute-coordinate pairs in layout_tree (maps to absolute_tolerance_px; >= 0)")
 	maxDiff := fs.Int("max-diff-pixels", 0, "Maximum differing pixels for strict (maps to max_diff_pixels)")
 	includeAA := fs.Bool("include-aa", false, "Count anti-aliased pixels as diffs in strict mode (maps to include_aa)")
 	ignoreRegion := fs.String("ignore-region", "", "Semicolon-separated x,y,w,h regions to ignore")
@@ -355,6 +357,8 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 			toolArgs["min_match"] = *minMatch
 		case "pass-rate":
 			toolArgs["pass_rate"] = *passRate
+		case "absolute-tolerance-px":
+			toolArgs["absolute_tolerance_px"] = *absoluteTolerancePx
 		case "max-diff-pixels":
 			toolArgs["max_diff_pixels"] = *maxDiff
 		case "include-aa":

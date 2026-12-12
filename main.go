@@ -140,6 +140,10 @@ func newCompareDesignTool() mcp.Tool {
 			mcp.Max(100),
 			mcp.Description("Minimum match percentage (0.0 to 100.0) required to pass in 'layout_tree' mode. Default 98.0."),
 		),
+		mcp.WithNumber("absolute_tolerance_px",
+			mcp.Min(0),
+			mcp.Description("For 'layout_tree' mode only: tolerance in pixels (>= 0) applied to pairs compared in absolute pixel space (no usable parent, or a parent with zero width/height), where 'threshold' would otherwise apply as raw px. Pairs compared as parent ratios still use 'threshold' (0.0 to 1.0). When omitted, the effective 'threshold' value is used as px, so with the default threshold (0.15) absolute pairs keep the previous 0.15px behavior. Passing it in another mode is rejected as an unsupported parameter. The effective value is echoed as 'absolute_tolerance_px' in the response."),
+		),
 		mcp.WithInteger("max_diff_pixels",
 			mcp.Min(0),
 			mcp.Description("Maximum number of differing pixels allowed to still report success in 'strict' mode. Default 0 (any pixel difference causes mismatch). Useful to tolerate a few pixels of anti-aliasing or environment differences."),
@@ -440,21 +444,22 @@ var modeParamSupport = map[string]map[string]bool{
 	"web_layout_path":   {"layout_tree": true, "layout_integrity": true},
 	// 比較条件 (モード固有)
 	// threshold は Figma 比較モード向け (layout_integrity は崩れ有無の検査で閾値なし)
-	"threshold":          {"layout_tree": true, "perceptual": true, "strict": true},
-	"min_match":          {"perceptual": true, "strict": true},
-	"pass_rate":          {"layout_tree": true},
-	"max_diff_pixels":    {"strict": true},
-	"include_aa":         {"strict": true},
-	"ignore_nodes":       {"layout_tree": true, "layout_integrity": true},
-	"ignore_region":      {"layout_tree": true, "perceptual": true, "strict": true, "layout_integrity": true},
-	"count_extra_web":    {"layout_tree": true},
-	"max_details":        {"layout_tree": true, "layout_integrity": true},
-	"generate_diff":      {"perceptual": true, "strict": true},
-	"diff_on_mismatch":   {"perceptual": true, "strict": true},
-	"diff_image_content": {"perceptual": true, "strict": true},
-	"viewport_preset":    {"layout_integrity": true},
-	"viewport_width":     {"layout_integrity": true},
-	"viewport_height":    {"layout_integrity": true},
+	"threshold":             {"layout_tree": true, "perceptual": true, "strict": true},
+	"min_match":             {"perceptual": true, "strict": true},
+	"pass_rate":             {"layout_tree": true},
+	"absolute_tolerance_px": {"layout_tree": true},
+	"max_diff_pixels":       {"strict": true},
+	"include_aa":            {"strict": true},
+	"ignore_nodes":          {"layout_tree": true, "layout_integrity": true},
+	"ignore_region":         {"layout_tree": true, "perceptual": true, "strict": true, "layout_integrity": true},
+	"count_extra_web":       {"layout_tree": true},
+	"max_details":           {"layout_tree": true, "layout_integrity": true},
+	"generate_diff":         {"perceptual": true, "strict": true},
+	"diff_on_mismatch":      {"perceptual": true, "strict": true},
+	"diff_image_content":    {"perceptual": true, "strict": true},
+	"viewport_preset":       {"layout_integrity": true},
+	"viewport_width":        {"layout_integrity": true},
+	"viewport_height":       {"layout_integrity": true},
 }
 
 // modeParamAlternatives は、モード非対応パラメータのうち最頻出の混同ペアだけを
@@ -804,6 +809,12 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
+		// 絶対座標ペア向け px 許容差。未指定時は threshold の値を px として使い、
+		// 既定 threshold=0.15 のときは従来どおり 0.15px になる（後方互換）。
+		absoluteTolerancePx, err := floatArg(request, "absolute_tolerance_px", tolerance)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
 
 		// 範囲バリデーション: threshold は 0.0–1.0、pass_rate は 0.0–100.0
 		if args := request.GetArguments(); args != nil {
@@ -812,6 +823,9 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			}
 			if _, ok := args["pass_rate"]; ok && (passRate < 0.0 || passRate > 100.0) {
 				return mcp.NewToolResultError("pass_rate for layout_tree mode must be between 0.0 and 100.0."), nil
+			}
+			if _, ok := args["absolute_tolerance_px"]; ok && absoluteTolerancePx < 0.0 {
+				return mcp.NewToolResultError("absolute_tolerance_px for layout_tree mode must be >= 0."), nil
 			}
 		}
 
@@ -839,7 +853,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		treeResult, err := comparator.CompareLayoutTrees(figmaLayout, webLayout, tolerance, passRate, ignoreList, countExtraWeb, ignoreRegions)
+		treeResult, err := comparator.CompareLayoutTrees(figmaLayout, webLayout, tolerance, absoluteTolerancePx, passRate, ignoreList, countExtraWeb, ignoreRegions)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Layout Tree comparison failed: %v", err)), nil
 		}
@@ -850,19 +864,20 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 
 		// 実効パラメータと除外件数を応答に含め、どの閾値で判定されたかを検証可能にする
 		responseMap = map[string]interface{}{
-			"status":              treeResult.Status,
-			"mode":                "layout_tree",
-			"match_rate":          fmt.Sprintf("%.2f%%", treeResult.MatchRate),
-			"match_rate_value":    treeResult.MatchRate,
-			"matched_nodes":       treeResult.MatchedNodes,
-			"total_nodes":         treeResult.TotalNodes,
-			"details":             treeResult.Details,
-			"effective_threshold": tolerance,
-			"pass_rate":           passRate,
-			"count_extra_web":     countExtraWeb,
-			"ignored_count":       treeResult.IgnoredCount,
-			"extra_web_count":     treeResult.ExtraWebCount,
-			"absolute_mode_pairs": treeResult.AbsoluteModePairs,
+			"status":                treeResult.Status,
+			"mode":                  "layout_tree",
+			"match_rate":            fmt.Sprintf("%.2f%%", treeResult.MatchRate),
+			"match_rate_value":      treeResult.MatchRate,
+			"matched_nodes":         treeResult.MatchedNodes,
+			"total_nodes":           treeResult.TotalNodes,
+			"details":               treeResult.Details,
+			"effective_threshold":   tolerance,
+			"absolute_tolerance_px": absoluteTolerancePx,
+			"pass_rate":             passRate,
+			"count_extra_web":       countExtraWeb,
+			"ignored_count":         treeResult.IgnoredCount,
+			"extra_web_count":       treeResult.ExtraWebCount,
+			"absolute_mode_pairs":   treeResult.AbsoluteModePairs,
 		}
 		// ignore_nodes / ignore_region で実際に除外したノード（過剰一致の検証用）。
 		// unmatched_ignores / extra_web_nodes と同様、非空時のみ返す。
