@@ -1116,3 +1116,50 @@ func TestRunCLIBase64FromStdin(t *testing.T) {
 		}
 	})
 }
+
+// TestResolveStdinBase64Flags_Limit は stdin base64 の読み込みが
+// maxImageBase64PayloadBytes で頭打ちになり、終端の無い入力でも
+// 明確なエラーになることを検証する (Issue #958)。
+func TestResolveStdinBase64Flags_Limit(t *testing.T) {
+	const testLimit int64 = 16
+	old := maxImageBase64PayloadBytes
+	maxImageBase64PayloadBytes = testLimit
+	t.Cleanup(func() { maxImageBase64PayloadBytes = old })
+
+	argsFor := func() map[string]any { return map[string]any{"image_a_base64": "-"} }
+
+	t.Run("exact_limit_ok", func(t *testing.T) {
+		got := argsFor()
+		if err := resolveStdinBase64Flags(got, strings.NewReader(strings.Repeat("A", int(testLimit)))); err != nil {
+			t.Fatalf("exact limit should be accepted: %v", err)
+		}
+		if got["image_a_base64"] != strings.Repeat("A", int(testLimit)) {
+			t.Errorf("stdin value not stored verbatim: %q", got["image_a_base64"])
+		}
+	})
+
+	t.Run("over_limit_errors", func(t *testing.T) {
+		want := "read --image-a-base64 from stdin: input is larger than 16 bytes (limit for base64 inputs; resize or crop the images before comparison)"
+		err := resolveStdinBase64Flags(argsFor(), strings.NewReader(strings.Repeat("A", int(testLimit)+1)))
+		if err == nil {
+			t.Fatal("expected over-limit stdin to be rejected")
+		}
+		if got := err.Error(); got != want {
+			t.Errorf("error: got %q want %q", got, want)
+		}
+	})
+
+	t.Run("endless_reader_terminates", func(t *testing.T) {
+		r := &endlessReader{}
+		err := resolveStdinBase64Flags(argsFor(), r)
+		if err == nil {
+			t.Fatal("expected endless stdin to be rejected")
+		}
+		if !strings.Contains(err.Error(), "--image-a-base64") || !strings.Contains(err.Error(), "larger than 16 bytes") {
+			t.Errorf("error should name the flag and limit, got %q", err.Error())
+		}
+		if r.read != int(testLimit)+1 {
+			t.Errorf("bytes consumed: got %d want %d", r.read, testLimit+1)
+		}
+	})
+}
