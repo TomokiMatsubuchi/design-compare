@@ -159,11 +159,6 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 		}
 	}
 
-	// width/height など必須キー欠落は parse 時点で入力エラーになる。
-	// 必須キーは揃っているが過半数が明示的な w/h=0 なら、差分 0・一致率 100% に
-	// なり得るため、非破壊の警告を応答へ載せる（status は変えない）。
-	zeroGeometryWarning := zeroGeometryWarningIfMajority(fNodes, wNodes)
-
 	// 親参照用インデックスは ignore フィルタ前の元リストから一度だけ構築する。
 	// 除外はマッチング対象から外すだけにし、親の座標解決は元ジオメトリを使う。
 	// フィルタ後リストから作ると、除外された親を持つ子が親解決に失敗し
@@ -268,6 +263,14 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 			}
 		}
 	}
+
+	// width/height など必須キー欠落は parse 時点で入力エラーになる。
+	// 必須キーは揃っているが過半数が明示的な w/h=0 なら、差分 0・一致率 100% に
+	// なり得るため、非破壊の警告を応答へ載せる（status は変えない）。
+	// 判定は ignore_nodes / ignore_region で除外した後の残存ノードで行う。
+	// 除外したゼロ幾何ノードで警告が残ると、正しく合格した比較が無効扱いになる。
+	// 全件除外された場合は残存ノードが無いため警告は出ない（skipped の details が理由を示す）。
+	zeroGeometryWarning := zeroGeometryWarningIfMajority(fNodes, wNodes)
 
 	unresolvedParentRefs := collectUnresolvedParentRefs(fNodes, wNodes, figmaByID, webBySelector)
 
