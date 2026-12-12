@@ -243,6 +243,16 @@ func cliStringArgPresent(args map[string]any, key string) bool {
 	return ok && s != ""
 }
 
+// cliEmptySuffix は、必須フラグが空文字で渡された場合に「未指定」と区別する注記を返す (Issue #981)。
+func cliEmptySuffix(args map[string]any, keys ...string) string {
+	for _, key := range keys {
+		if s, ok := args[key].(string); ok && s == "" {
+			return fmt.Sprintf(" (%s is empty; an empty string is treated as not specified)", mcpParamToCLIFlag[key])
+		}
+	}
+	return ""
+}
+
 // validateCLIRequiredFlags はモードごとの必須入力を CLI フラグ名で案内する。
 // MCP ツール側の "either image_path_a or …" 文面は変えず、CLI 経路だけを置き換える。
 // 未知モードは handler の Unknown comparison mode 案内に委ねる。
@@ -252,17 +262,29 @@ func validateCLIRequiredFlags(mode string, args map[string]any) error {
 		hasA := cliStringArgPresent(args, "image_path_a") || cliStringArgPresent(args, "image_a_base64")
 		hasB := cliStringArgPresent(args, "image_path_b") || cliStringArgPresent(args, "image_b_base64")
 		if !hasA || !hasB {
-			return fmt.Errorf("%s mode requires --image-a and --image-b (or --image-a-base64 / --image-b-base64)", mode)
+			suffix := ""
+			if !hasA {
+				suffix = cliEmptySuffix(args, "image_path_a", "image_a_base64")
+			} else {
+				suffix = cliEmptySuffix(args, "image_path_b", "image_b_base64")
+			}
+			return fmt.Errorf("%s mode requires --image-a and --image-b (or --image-a-base64 / --image-b-base64)%s", mode, suffix)
 		}
 	case "layout_tree":
 		hasFigma := cliStringArgPresent(args, "figma_layout") || cliStringArgPresent(args, "figma_layout_path")
 		hasWeb := cliStringArgPresent(args, "web_layout") || cliStringArgPresent(args, "web_layout_path")
 		if !hasFigma || !hasWeb {
-			return fmt.Errorf("layout_tree mode requires --figma-layout-file and --web-layout-file (or --figma-layout / --web-layout)")
+			suffix := ""
+			if !hasFigma {
+				suffix = cliEmptySuffix(args, "figma_layout", "figma_layout_path")
+			} else {
+				suffix = cliEmptySuffix(args, "web_layout", "web_layout_path")
+			}
+			return fmt.Errorf("layout_tree mode requires --figma-layout-file and --web-layout-file (or --figma-layout / --web-layout)%s", suffix)
 		}
 	case "layout_integrity":
 		if !cliStringArgPresent(args, "web_layout") && !cliStringArgPresent(args, "web_layout_path") {
-			return fmt.Errorf("layout_integrity mode requires --web-layout-file (or --web-layout)")
+			return fmt.Errorf("layout_integrity mode requires --web-layout-file (or --web-layout)%s", cliEmptySuffix(args, "web_layout", "web_layout_path"))
 		}
 	}
 	return nil

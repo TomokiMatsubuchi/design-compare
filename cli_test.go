@@ -719,6 +719,18 @@ func TestValidateCLIRequiredFlags(t *testing.T) {
 			},
 		},
 		{
+			name:    "perceptual empty base64 a",
+			mode:    "perceptual",
+			args:    map[string]any{"mode": "perceptual", "image_a_base64": "", "image_path_b": "b.png"},
+			wantErr: "perceptual mode requires --image-a and --image-b (or --image-a-base64 / --image-b-base64) (--image-a-base64 is empty; an empty string is treated as not specified)",
+		},
+		{
+			name:    "layout_tree empty figma_layout",
+			mode:    "layout_tree",
+			args:    map[string]any{"mode": "layout_tree", "figma_layout": "", "web_layout": "[]"},
+			wantErr: "layout_tree mode requires --figma-layout-file and --web-layout-file (or --figma-layout / --web-layout) (--figma-layout is empty; an empty string is treated as not specified)",
+		},
+		{
 			name:    "layout_tree missing both",
 			mode:    "layout_tree",
 			args:    map[string]any{"mode": "layout_tree"},

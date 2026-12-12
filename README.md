@@ -90,6 +90,7 @@ image A / B のいずれかが一様と検出された場合、status / match_ra
 - `ignore_nodes` はカンマ区切り文字列に加えて文字列要素の JSON 配列を受け付けます。それ以外の型（数値・オブジェクト・`null`、文字列以外の要素を含む配列）は `argument 'ignore_nodes' must be a string or a JSON array of strings` のツール実行エラーになります。
 - `ignore_region` はセミコロン区切り文字列に加えて、各要素が `x,y,w,h` の文字列 JSON 配列を受け付けます。それ以外の型は `argument 'ignore_region' must be a string or a JSON array of strings` のツール実行エラーになります。
 - 上記以外の string 型パラメータ（`image_path_a` / `image_path_b` / `image_a_base64` / `image_b_base64` / `figma_layout_path` / `web_layout_path` / `viewport_preset`）は、string 以外を渡すと空文字へ黙って落とさず `argument 'X' must be a string` のツール実行エラーになります。
+- 画像・レイアウト入力（`image_path_a` / `image_path_b` / `image_a_base64` / `image_b_base64` / `figma_layout` / `figma_layout_path` / `web_layout` / `web_layout_path`）に空文字を明示的に渡した場合は未指定とは区別され、入力名を主語にした `argument 'X' is empty; ...` のエラーになります（未指定時は `either ... or ... is required (an empty string is treated as not specified)`）。片方の入力が空文字でも他方に有効な値を渡した場合は、その有効な値で解決します。
 
 `number` / `boolean` も変換不能な値は同様にエラーで、それぞれ `argument 'X' must be a number`（`max_details` は整数のみなので `argument 'X' must be an integer`）、`argument 'X' must be a boolean` を返します。
 

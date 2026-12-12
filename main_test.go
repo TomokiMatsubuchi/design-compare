@@ -8509,9 +8509,9 @@ func TestResolveImagePair(t *testing.T) {
 				{"both_b", map[string]any{"image_path_a": pathA, "image_path_b": pathB, "image_b_base64": "eA=="},
 					label + " mode input error: only one of image_path_b and image_b_base64 can be specified"},
 				{"missing_a", map[string]any{"image_path_b": pathB},
-					label + " mode input error: either image_path_a or image_a_base64 is required"},
+					label + " mode input error: either image_path_a or image_a_base64 is required (an empty string is treated as not specified)"},
 				{"missing_b", map[string]any{"image_path_a": pathA},
-					label + " mode input error: either image_path_b or image_b_base64 is required"},
+					label + " mode input error: either image_path_b or image_b_base64 is required (an empty string is treated as not specified)"},
 				// stringArg の型エラーは従来どおり接頭辞なし。
 				{"non_string_a", map[string]any{"image_path_a": 123, "image_path_b": pathB},
 					"argument 'image_path_a' must be a string"},
@@ -8528,6 +8528,99 @@ func TestResolveImagePair(t *testing.T) {
 						t.Errorf("error: got %q want %q", err.Error(), c.want)
 					}
 				})
+			}
+		})
+	}
+}
+
+// TestEmptyStringInputErrorsDistinguished は、未指定と明示的な空文字を区別する
+// (Issue #981)。解決関数単体では両方が "" のため必須エラーへ空文字の扱いを明記し、
+// ハンドラ経路ではキーが存在するのに空文字の入力名を主語にしたエラーへ分岐する。
+func TestEmptyStringInputErrorsDistinguished(t *testing.T) {
+	if _, err := resolveImageInput("", "", "image_path_a", "image_a_base64"); err == nil ||
+		err.Error() != "either image_path_a or image_a_base64 is required (an empty string is treated as not specified)" {
+		t.Errorf("resolveImageInput empty: got %v", err)
+	}
+	if _, err := resolveLayoutInput("", "", "figma_layout", "figma_layout_path"); err == nil ||
+		err.Error() != "either figma_layout or figma_layout_path is required (an empty string is treated as not specified)" {
+		t.Errorf("resolveLayoutInput empty: got %v", err)
+	}
+
+	tmpDir := t.TempDir()
+	pathA := saveTempImage(t, tmpDir, "a.png", generateSolidImage(8, 8, color.White))
+	pathB := saveTempImage(t, tmpDir, "b.png", generateSolidImage(8, 8, color.Black))
+
+	pairCases := []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"empty_base64_a", map[string]any{"image_a_base64": "", "image_path_b": pathB},
+			"Perceptual mode input error: argument 'image_a_base64' is empty; capture the screenshot again or use image_path_a"},
+		{"empty_both_a_path_first", map[string]any{"image_path_a": "", "image_a_base64": "", "image_path_b": pathB},
+			"Perceptual mode input error: argument 'image_path_a' is empty; provide a valid file path or use image_a_base64"},
+		{"empty_path_b", map[string]any{"image_path_a": pathA, "image_path_b": ""},
+			"Perceptual mode input error: argument 'image_path_b' is empty; provide a valid file path or use image_b_base64"},
+	}
+	for _, c := range pairCases {
+		t.Run(c.name, func(t *testing.T) {
+			_, _, err := resolveImagePair(reqWithArgs(c.args), "Perceptual")
+			if err == nil || err.Error() != c.want {
+				t.Errorf("got %v, want %q", err, c.want)
+			}
+		})
+	}
+
+	// 片方が空文字でも他方が有効なら従来どおり解決する。
+	a, _, err := resolveImagePair(reqWithArgs(map[string]any{
+		"image_path_a": pathA, "image_a_base64": "", "image_path_b": pathB,
+	}), "Perceptual")
+	if err != nil {
+		t.Fatalf("valid path with empty base64: %v", err)
+	}
+	if wantA, _ := os.ReadFile(pathA); !bytes.Equal(a, wantA) {
+		t.Error("A bytes mismatch")
+	}
+
+	web := `[{"selector":".a","x":0,"y":0,"w":10,"h":10}]`
+	// レイアウトでも、片方が空文字で他方が有効なら通常どおり解決する。
+	figmaPath := filepath.Join(tmpDir, "figma.json")
+	if err := os.WriteFile(figmaPath, []byte(`[{"id":"1","name":"a","x":0,"y":0,"w":10,"h":10}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := compareDesignHandler(context.Background(), reqWithArgs(map[string]any{
+		"mode": "layout_tree", "figma_layout": "", "figma_layout_path": figmaPath, "web_layout": web,
+	}))
+	if err != nil {
+		t.Fatalf("handler failed: %v", err)
+	}
+	if res.IsError {
+		t.Fatalf("valid path with empty inline layout: got %q", res.Content[0].(mcp.TextContent).Text)
+	}
+
+	handlerCases := []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"handler_empty_figma_layout", map[string]any{"mode": "layout_tree", "figma_layout": "", "web_layout": web},
+			"Layout tree mode input error: argument 'figma_layout' is empty; provide a non-empty JSON array string or use figma_layout_path"},
+		{"handler_empty_web_path", map[string]any{"mode": "layout_integrity", "web_layout_path": ""},
+			"Layout integrity mode input error: argument 'web_layout_path' is empty; provide a valid file path or use web_layout"},
+		{"handler_empty_image_b_base64", map[string]any{"mode": "perceptual", "image_path_a": pathA, "image_b_base64": ""},
+			"Perceptual mode input error: argument 'image_b_base64' is empty; capture the screenshot again or use image_path_b"},
+	}
+	for _, c := range handlerCases {
+		t.Run(c.name, func(t *testing.T) {
+			res, err := compareDesignHandler(context.Background(), reqWithArgs(c.args))
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			if !res.IsError {
+				t.Fatal("expected IsError")
+			}
+			if got := res.Content[0].(mcp.TextContent).Text; got != c.want {
+				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})
 	}

@@ -203,6 +203,37 @@ func readInputBytes(r io.Reader, param string, limit int64) ([]byte, error) {
 	return data, nil
 }
 
+// explicitEmptyInputError は、キーが存在するのに空文字で渡された入力を
+// 「未指定」の必須エラーと区別するためのエラー。スクショ取得に失敗して
+// image_a_base64: "" を渡すような呼び出し側が、同じ呼び出しを繰り返さずに
+// 再取得や代替入力へ進めるようにする (Issue #981)。specs は優先順に並べ、
+// 複数が該当するときも決定論的に 1 件だけ返す。値が非文字列の場合は対象外
+// (型エラーは stringArg / inlineLayoutJSON が先に返す)。
+func explicitEmptyInputError(args map[string]any, specs []struct{ param, hint string }) error {
+	for _, spec := range specs {
+		if s, ok := args[spec.param].(string); ok && s == "" {
+			return fmt.Errorf("argument '%s' is empty; %s", spec.param, spec.hint)
+		}
+	}
+	return nil
+}
+
+// emptyImageInputError は画像入力 (path / base64) の明示的な空文字を検出する。
+func emptyImageInputError(args map[string]any, pathParam, base64Param string) error {
+	return explicitEmptyInputError(args, []struct{ param, hint string }{
+		{pathParam, fmt.Sprintf("provide a valid file path or use %s", base64Param)},
+		{base64Param, fmt.Sprintf("capture the screenshot again or use %s", pathParam)},
+	})
+}
+
+// emptyLayoutInputError はレイアウト入力 (inline / path) の明示的な空文字を検出する。
+func emptyLayoutInputError(args map[string]any, inlineParam, pathParam string) error {
+	return explicitEmptyInputError(args, []struct{ param, hint string }{
+		{inlineParam, fmt.Sprintf("provide a non-empty JSON array string or use %s", pathParam)},
+		{pathParam, fmt.Sprintf("provide a valid file path or use %s", inlineParam)},
+	})
+}
+
 // maxImageBase64PayloadBytes は base64 画像ペイロードのデコード前バイト上限。
 // 既定は comparator.MaxImageBase64Bytes (MaxInputFileBytes の 4/3)。
 // テストで小さく上書きし、~683 MiB の実アロケーションを避けて配線を検証する (Issue #740)。
@@ -267,7 +298,7 @@ func resolveImageInput(pathValue, base64Value, pathParam, base64Param string) ([
 		}
 		return data, nil
 	default:
-		return nil, fmt.Errorf("either %s or %s is required", pathParam, base64Param)
+		return nil, fmt.Errorf("either %s or %s is required (an empty string is treated as not specified)", pathParam, base64Param)
 	}
 }
 
@@ -288,6 +319,13 @@ func resolveImagePair(request mcp.CallToolRequest, label string) (a, b []byte, e
 	if err != nil {
 		return nil, nil, err
 	}
+	// キーはあるが空文字の場合は「未指定」と区別して入力名を主語に返す (Issue #981)。
+	// 片方が空文字で他方が有効なら通常どおり解決するため、両方空のときだけ分岐する。
+	if imagePathA == "" && imageABase64 == "" {
+		if emptyErr := emptyImageInputError(request.GetArguments(), "image_path_a", "image_a_base64"); emptyErr != nil {
+			return nil, nil, fmt.Errorf("%s mode input error: %v", label, emptyErr)
+		}
+	}
 	a, err = resolveImageInput(imagePathA, imageABase64, "image_path_a", "image_a_base64")
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s mode input error: %v", label, err)
@@ -299,6 +337,11 @@ func resolveImagePair(request mcp.CallToolRequest, label string) (a, b []byte, e
 	imageBBase64, err := stringArg(request, "image_b_base64", "")
 	if err != nil {
 		return nil, nil, err
+	}
+	if imagePathB == "" && imageBBase64 == "" {
+		if emptyErr := emptyImageInputError(request.GetArguments(), "image_path_b", "image_b_base64"); emptyErr != nil {
+			return nil, nil, fmt.Errorf("%s mode input error: %v", label, emptyErr)
+		}
 	}
 	b, err = resolveImageInput(imagePathB, imageBBase64, "image_path_b", "image_b_base64")
 	if err != nil {
@@ -373,7 +416,7 @@ func resolveLayoutInput(inlineValue, pathValue, inlineParam, pathParam string) (
 		}
 		return string(data), nil
 	default:
-		return "", fmt.Errorf("either %s or %s is required", inlineParam, pathParam)
+		return "", fmt.Errorf("either %s or %s is required (an empty string is treated as not specified)", inlineParam, pathParam)
 	}
 }
 
@@ -808,6 +851,11 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
+		if figmaInline == "" && figmaLayoutPath == "" {
+			if emptyErr := emptyLayoutInputError(args, "figma_layout", "figma_layout_path"); emptyErr != nil {
+				return mcp.NewToolResultError(fmt.Sprintf("Layout tree mode input error: %v", emptyErr)), nil
+			}
+		}
 		figmaLayout, err := resolveLayoutInput(
 			figmaInline, figmaLayoutPath,
 			"figma_layout", "figma_layout_path")
@@ -821,6 +869,11 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		webLayoutPath, err := stringArg(request, "web_layout_path", "")
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
+		}
+		if webInline == "" && webLayoutPath == "" {
+			if emptyErr := emptyLayoutInputError(args, "web_layout", "web_layout_path"); emptyErr != nil {
+				return mcp.NewToolResultError(fmt.Sprintf("Layout tree mode input error: %v", emptyErr)), nil
+			}
 		}
 		webLayout, err := resolveLayoutInput(
 			webInline, webLayoutPath,
@@ -1283,6 +1336,11 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		webLayoutPath, err := stringArg(request, "web_layout_path", "")
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
+		}
+		if webInline == "" && webLayoutPath == "" {
+			if emptyErr := emptyLayoutInputError(args, "web_layout", "web_layout_path"); emptyErr != nil {
+				return mcp.NewToolResultError(fmt.Sprintf("Layout integrity mode input error: %v", emptyErr)), nil
+			}
 		}
 		webLayout, err := resolveLayoutInput(
 			webInline, webLayoutPath,
