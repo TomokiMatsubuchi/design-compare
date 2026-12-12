@@ -75,6 +75,10 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if raw0, _ := json.Marshal(res); !strings.Contains(string(raw0), `"skipped_zero_geometry_nodes":0`) {
 			t.Errorf("skipped_zero_geometry_nodes should always be present, got %s", raw0)
 		}
+		// Issue #960: 旧フィールド skipped_zero_geometry は 0 のとき省略する。
+		if raw0, _ := json.Marshal(res); strings.Contains(string(raw0), `"skipped_zero_geometry":`) {
+			t.Errorf("skipped_zero_geometry should be omitted when 0, got %s", raw0)
+		}
 		if len(res.Details) == 0 || !strings.Contains(res.Details[0], "parent_overflow was not applied") {
 			t.Errorf("expected parent_overflow skip note in the summary line, got %v", res.Details)
 		}
@@ -743,6 +747,10 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 		if raw, _ := json.Marshal(res); !strings.Contains(string(raw), `"skipped_zero_geometry_nodes":1`) {
 			t.Errorf("response JSON should carry skipped_zero_geometry_nodes=1, got %s", raw)
+		}
+		// Issue #960: 1 件除外のとき旧フィールドも 1 を載せる。
+		if raw, _ := json.Marshal(res); !strings.Contains(string(raw), `"skipped_zero_geometry":1`) {
+			t.Errorf("response JSON should carry skipped_zero_geometry=1, got %s", raw)
 		}
 		wantLine := "1 nodes were not checked because their width/height is 0 (hidden elements or mis-keyed geometry)"
 		if len(res.Details) < 2 || res.Details[1] != wantLine {
