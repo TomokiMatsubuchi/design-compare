@@ -181,6 +181,45 @@ test("index.ts integer parameters are declared as Type.Integer", () => {
   }
 });
 
+test("index.ts min_match/threshold/max_diff_pixels state the strict default-0 trap and perceptual mutual exclusion", () => {
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "index.ts"), "utf-8");
+
+  // Slice each parameter only up to the next parameter declaration so a
+  // neighbouring description cannot satisfy another parameter's assertion.
+  const ordered = ["threshold", "min_match", "pass_rate", "absolute_tolerance_px", "max_diff_pixels", "include_aa"];
+  const sliceFor = (name: string): string => {
+    const marker = `${name}: Type.Optional(`;
+    const start = source.indexOf(marker);
+    assert.ok(start >= 0, `${name} must be declared as ${name}: Type.Optional(`);
+    const next = ordered[ordered.indexOf(name) + 1];
+    const end = next === undefined ? source.length : source.indexOf(`${next}: Type.Optional(`, start);
+    assert.ok(end > start, `${name} must be followed by ${next}`);
+    return source.slice(start, end);
+  };
+
+  const wants: Record<string, string[]> = {
+    threshold: [
+      "backward-compatibility alias of 'min_match' (default 98.0)",
+      "specifying both 'threshold' and 'min_match' in perceptual mode is an error",
+    ],
+    min_match: [
+      "For 'perceptual': default 98.0, mutually exclusive with 'threshold' (specifying both is an error)",
+      "For 'strict': optional with no default",
+      "any differing pixel causes mismatch regardless of 'min_match'",
+    ],
+    max_diff_pixels: [
+      "default 0 (any differing pixel causes mismatch)",
+      "exceeding either limit causes mismatch",
+    ],
+  };
+  for (const [name, phrases] of Object.entries(wants)) {
+    const slice = sliceFor(name);
+    for (const phrase of phrases) {
+      assert.ok(slice.includes(phrase), `${name} must state ${JSON.stringify(phrase)}`);
+    }
+  }
+});
+
 test("times out and kills the child when the server never replies", async () => {
   await assert.rejects(
     callCompareDesign({ binaryPath: hangingServer, args: { mode: "layout_tree" }, cwd: workDir, timeoutMs: 400 }),

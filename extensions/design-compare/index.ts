@@ -171,12 +171,13 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
       threshold: Type.Optional(
         Type.Number({
           description:
-            "layout_tree tolerance 0.0-1.0 (default 0.15); strict color tolerance 0.0-1.0 (default 0.1); legacy perceptual minimum 1.0-100.0",
+            "layout_tree tolerance 0.0-1.0 (default 0.15); strict color tolerance 0.0-1.0 (default 0.1); legacy perceptual minimum 1.0-100.0. For 'perceptual', this is a backward-compatibility alias of 'min_match' (default 98.0) when 'min_match' is omitted; specifying both 'threshold' and 'min_match' in perceptual mode is an error; prefer 'min_match'",
         }),
       ),
       min_match: Type.Optional(
         Type.Number({
-          description: "Minimum perceptual or optional strict match percentage from 0.0 to 100.0",
+          description:
+            "Minimum match percentage (0.0 to 100.0) required to pass. For 'perceptual': default 98.0, mutually exclusive with 'threshold' (specifying both is an error). For 'strict': optional with no default; when omitted, strict mode judges only by 'max_diff_pixels', and when specified the match rate must be at least this value. 'max_diff_pixels' still applies in 'strict' and defaults to 0, so unless you also set 'max_diff_pixels', any differing pixel causes mismatch regardless of 'min_match'"
         }),
       ),
       pass_rate: Type.Optional(
@@ -192,7 +193,8 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
       ),
       max_diff_pixels: Type.Optional(
         Type.Integer({
-          description: "Maximum differing pixels allowed in strict mode; default 0",
+          description:
+            "Maximum differing pixels allowed in strict mode; default 0 (any differing pixel causes mismatch). Combined with 'min_match', both limits apply: exceeding either limit causes mismatch, so set this explicitly when 'min_match' alone should pass despite some differing pixels",
         }),
       ),
       include_aa: Type.Optional(
