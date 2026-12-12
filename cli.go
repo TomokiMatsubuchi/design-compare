@@ -132,7 +132,9 @@ func runCLIWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 
 // resolveStdinBase64Flags は --image-a-base64 / --image-b-base64 の値が "-" の
 // とき、その値を stdin 全文で置き換える。stdin は1本しかないため両方の "-" は
-// 同時に扱えず、読み取る前にエラーにする。
+// 同時に扱えず、読み取る前にエラーにする。読み込みは base64 ペイロード上限
+// (maxImageBase64PayloadBytes) で頭打ちにし、終端の無い stdin でも無制限に
+// 確保しない (Issue #958)。上限は除去前の生バイト数に適用する。
 func resolveStdinBase64Flags(toolArgs map[string]any, stdin io.Reader) error {
 	if toolArgs["image_a_base64"] == "-" && toolArgs["image_b_base64"] == "-" {
 		return errors.New("only one of --image-a-base64 and --image-b-base64 can read from stdin")
@@ -147,9 +149,12 @@ func resolveStdinBase64Flags(toolArgs map[string]any, stdin io.Reader) error {
 		if toolArgs[tc.key] != "-" {
 			continue
 		}
-		data, err := io.ReadAll(stdin)
+		data, err := io.ReadAll(io.LimitReader(stdin, maxImageBase64PayloadBytes+1))
 		if err != nil {
 			return fmt.Errorf("read %s from stdin: %w", tc.flag, err)
+		}
+		if int64(len(data)) > maxImageBase64PayloadBytes {
+			return fmt.Errorf("read %s from stdin: input is larger than %d bytes (limit for base64 inputs; resize or crop the images before comparison)", tc.flag, maxImageBase64PayloadBytes)
 		}
 		toolArgs[tc.key] = string(data)
 	}
