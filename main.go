@@ -669,45 +669,73 @@ func splitSeparated(s, sep string) []string {
 	return out
 }
 
-// joinedStringListArg は区切り文字列、または文字列配列を sep 結合した正規化文字列にする。
-// キー未指定は ""。文字列はそのまま、[]any / []string は sep で結合する。
+// stringListPartsArg は文字列または文字列配列の引数を要素リストにする。
+// 第2戻り値は配列形式かどうか。キー未指定は (nil, false, nil)。
 // 数値・真偽・オブジェクト・null・非文字列要素の配列は明示エラー
 // (GetString のように黙って空へ落とさない。Issue #420 / #487)。
-func joinedStringListArg(request mcp.CallToolRequest, key, sep string) (string, error) {
+func stringListPartsArg(request mcp.CallToolRequest, key string) ([]string, bool, error) {
 	args := request.GetArguments()
 	val, ok := args[key]
 	if !ok {
-		return "", nil
+		return nil, false, nil
 	}
 	switch v := val.(type) {
 	case string:
-		return v, nil
+		return []string{v}, false, nil
 	case []string:
-		return strings.Join(v, sep), nil
+		return v, true, nil
 	case []any:
 		parts := make([]string, 0, len(v))
 		for _, elem := range v {
 			s, ok := elem.(string)
 			if !ok {
-				return "", fmt.Errorf("argument '%s' must be a string or a JSON array of strings", key)
+				return nil, false, fmt.Errorf("argument '%s' must be a string or a JSON array of strings", key)
 			}
 			parts = append(parts, s)
 		}
-		return strings.Join(parts, sep), nil
+		return parts, true, nil
 	default:
-		return "", fmt.Errorf("argument '%s' must be a string or a JSON array of strings", key)
+		return nil, false, fmt.Errorf("argument '%s' must be a string or a JSON array of strings", key)
 	}
+}
+
+// joinedStringListArg は区切り文字列、または文字列配列を sep 結合した正規化文字列にする。
+// キー未指定は ""。文字列はそのまま（要素1件の結合）、[]any / []string は sep で結合する。
+func joinedStringListArg(request mcp.CallToolRequest, key, sep string) (string, error) {
+	parts, _, err := stringListPartsArg(request, key)
+	if err != nil {
+		return "", err
+	}
+	return strings.Join(parts, sep), nil
 }
 
 // stringListArg は区切り文字列または文字列配列の引数を []string にする。
 // floatArg / intArg / boolArg と同じ位置づけ。キー未指定は nil。
-// 文字列は sep で分割、配列要素は sep 結合後に同じ分割経路へ載せる。
+// 文字列形式だけ sep で分割する。配列要素はカンマ等を含む名前・セレクタも
+// あり得るため結合して分割し直さず、各要素を TrimSpace して空要素を落とす (Issue #959)。
 func stringListArg(request mcp.CallToolRequest, key, sep string) ([]string, error) {
-	joined, err := joinedStringListArg(request, key, sep)
+	parts, isArray, err := stringListPartsArg(request, key)
 	if err != nil {
 		return nil, err
 	}
-	return splitSeparated(joined, sep), nil
+	if parts == nil {
+		return nil, nil
+	}
+	if isArray {
+		return trimmedNonEmpty(parts), nil
+	}
+	return splitSeparated(parts[0], sep), nil
+}
+
+// trimmedNonEmpty は各要素を TrimSpace し、空要素を落とす。
+func trimmedNonEmpty(parts []string) []string {
+	var out []string
+	for _, part := range parts {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 // ignoreNodesArg は ignore_nodes を読む（カンマ区切りまたは文字列配列）。

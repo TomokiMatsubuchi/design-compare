@@ -7334,6 +7334,37 @@ func TestTypedArgHelpers(t *testing.T) {
 		}
 	})
 
+	// Issue #959: 配列要素はカンマを含んでも再分割せず1件として扱う。
+	// 文字列形式の分割挙動は変えない。
+	t.Run("stringListArg array elements are not re-split on comma", func(t *testing.T) {
+		for _, val := range []any{[]any{"Button, primary"}, []string{"Button, primary"}} {
+			req := reqWithArgs(map[string]any{"ignore_nodes": val})
+			got, err := stringListArg(req, "ignore_nodes", ",")
+			if err != nil {
+				t.Fatalf("array %#v: %v", val, err)
+			}
+			if len(got) != 1 || got[0] != "Button, primary" {
+				t.Errorf("array %#v: got %v, want [Button, primary]", val, got)
+			}
+		}
+		reqTrim := reqWithArgs(map[string]any{"ignore_nodes": []any{"  Button, primary  ", "  ", ""}})
+		gotTrim, err := stringListArg(reqTrim, "ignore_nodes", ",")
+		if err != nil {
+			t.Fatalf("array trim: %v", err)
+		}
+		if len(gotTrim) != 1 || gotTrim[0] != "Button, primary" {
+			t.Errorf("array trim: got %v, want [Button, primary]", gotTrim)
+		}
+		reqStr := reqWithArgs(map[string]any{"ignore_nodes": "Button, primary"})
+		gotStr, err := stringListArg(reqStr, "ignore_nodes", ",")
+		if err != nil {
+			t.Fatalf("string: %v", err)
+		}
+		if len(gotStr) != 2 || gotStr[0] != "Button" || gotStr[1] != "primary" {
+			t.Errorf("string form still splits: got %v", gotStr)
+		}
+	})
+
 	t.Run("stringListArg rejects non-string / non-string-array", func(t *testing.T) {
 		for _, val := range []any{123, nil, true, map[string]any{"a": 1}, []any{"nav", 1}} {
 			req := reqWithArgs(map[string]any{"ignore_nodes": val})
@@ -7533,6 +7564,36 @@ func TestIgnoreNodesArrayAndTypedErrors(t *testing.T) {
 		}
 		if got := result["ignored_count"]; got != float64(2) {
 			t.Errorf("Expected ignored_count=2, got %v", got)
+		}
+		if _, ok := result["unmatched_ignores"]; ok {
+			t.Errorf("Expected no unmatched_ignores, got %v", result["unmatched_ignores"])
+		}
+	})
+
+	// Issue #959: カンマを含む Figma ノード名を配列で渡すと1件として除外される。
+	t.Run("ignore_nodes array element containing comma excludes as one", func(t *testing.T) {
+		figmaComma := `[{"id":"1","name":"header","x":0,"y":0,"w":1000,"h":100},{"id":"2","name":"logo","x":10,"y":10,"w":100,"h":80,"parent":"1"},{"id":"3","name":"Button, primary","x":600,"y":10,"w":380,"h":80,"parent":"1"}]`
+		res, err := compareDesignHandler(context.Background(), reqWithArgs(map[string]any{
+			"mode":         "layout_tree",
+			"figma_layout": figmaComma,
+			"web_layout":   webLayoutIncorrect,
+			"threshold":    0.15,
+			"ignore_nodes": []any{"Button, primary"},
+		}))
+		if err != nil {
+			t.Fatalf("handler failed: %v", err)
+		}
+		if res.IsError {
+			t.Fatalf("Expected success, got %v", res.Content[0].(mcp.TextContent).Text)
+		}
+		var result map[string]interface{}
+		json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+		if result["status"] != "success" || result["match_rate"] != "100.00%" {
+			t.Errorf("Expected success and 100%% match after ignoring 'Button, primary', got status=%v, rate=%v", result["status"], result["match_rate"])
+		}
+		// "Button, primary" は Figma ノード名のみに一致する（対応する Web セレクタ .nav には一致しない）ため ignored_count は 1。
+		if got := result["ignored_count"]; got != float64(1) {
+			t.Errorf("Expected ignored_count=1, got %v", got)
 		}
 		if _, ok := result["unmatched_ignores"]; ok {
 			t.Errorf("Expected no unmatched_ignores, got %v", result["unmatched_ignores"])
