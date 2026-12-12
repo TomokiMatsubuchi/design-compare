@@ -57,7 +57,8 @@ const (
 
 // cliOptions holds CLI-only flags that are not compare_design tool arguments.
 type cliOptions struct {
-	DiffImageOut string
+	DiffImageOut   string
+	FailOnWarnings bool
 }
 
 // useCLI reports whether process arguments select one-shot CLI instead of stdio MCP.
@@ -127,7 +128,14 @@ func runCLIWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		}
 	}
 	fmt.Fprintln(stdout, outText)
-	return exitCodeFromResultJSON(text)
+	code := exitCodeFromResultJSON(text)
+	if opts.FailOnWarnings {
+		if warnings := resultWarnings(text); len(warnings) > 0 {
+			fmt.Fprintf(stderr, "warnings present: %s\n", strings.Join(warnings, "; "))
+			return exitMismatch
+		}
+	}
+	return code
 }
 
 // resolveStdinBase64Flags は --image-a-base64 / --image-b-base64 の値が "-" の
@@ -312,6 +320,7 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	diffImageContent := fs.Bool("diff-image-content", false, "Accepted for MCP parity; CLI output stays JSON-only (maps to diff_image_content)")
 	// CLI-only: must not enter toolArgs (validateModeParams would reject it).
 	diffImageOut := fs.String("diff-image-out", "", "Write decoded diff_image PNG to this path (CLI-only)")
+	failOnWarnings := fs.Bool("fail-on-warnings", false, "Exit 2 when the result JSON has non-empty warnings (CLI-only)")
 
 	// Parse は -h/--help でも Usage を呼ぶ。明示ヘルプは stdout だけにしたいので
 	// 自動 Usage を抑え、行き先を分岐する。
@@ -395,13 +404,16 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 			toolArgs["diff_image_content"] = *diffImageContent
 		case "diff-image-out":
 			// CLI 専用: ツール引数には載せない (validateModeParams が弾く)。
+		case "fail-on-warnings":
+			// CLI 専用: ツール引数には載せない (validateModeParams が弾く)。
+			// 終了コードへの反映は runCLIWithIO が opts 経由で行う。
 		}
 	})
 	if ignoreNodesErr != nil {
 		fs.Usage()
 		return nil, cliOptions{}, ignoreNodesErr
 	}
-	opts := cliOptions{DiffImageOut: *diffImageOut}
+	opts := cliOptions{DiffImageOut: *diffImageOut, FailOnWarnings: *failOnWarnings}
 	// --mode は CLI の必須入口。未指定のまま handler へ渡すと MCP 向けの
 	// RequireString 文言だけが出て直し方が分からないため、ここで Usage と
 	// 有効値を案内する (未知モード時の案内方針と揃える)。
@@ -437,6 +449,19 @@ func toolResultText(res *mcp.CallToolResult) string {
 		return tc.Text
 	}
 	return fmt.Sprintf("%v", res.Content[0])
+}
+
+// resultWarnings は応答 JSON の warnings (文字列配列) を返す。
+// JSON として読めない／warnings が文字列配列でないときは nil を返す
+// (終了コードは exitCodeFromResultJSON の判定をそのまま使う)。
+func resultWarnings(text string) []string {
+	var m struct {
+		Warnings []string `json:"warnings"`
+	}
+	if err := json.Unmarshal([]byte(text), &m); err != nil {
+		return nil
+	}
+	return m.Warnings
 }
 
 func exitCodeFromResultJSON(text string) int {
