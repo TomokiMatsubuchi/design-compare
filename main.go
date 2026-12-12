@@ -1074,6 +1074,12 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			details = append(details, fmt.Sprintf("note: image A is %dx%d, image B is %dx%d; ignore_region is applied in absolute pixels of each image", boundsA.Dx(), boundsA.Dy(), boundsB.Dx(), boundsB.Dy()))
 			warnings = append(warnings, fmt.Sprintf("ignore_region is applied to each image's own pixel coordinates; image sizes differ (A %dx%d, B %dx%d), so the same region may mask different areas", boundsA.Dx(), boundsA.Dy(), boundsB.Dx(), boundsB.Dy()))
 		}
+		// min_match < 1.0 (threshold alias rejects < 1.0) makes the pass/fail
+		// nearly independent of the images (0 passes any pair). status /
+		// match_rate are unchanged; warn only (Issue #980).
+		if minMatchRate < 1.0 {
+			warnings = append(warnings, fmt.Sprintf("min_match is %.2f%% (< 1.0%%); nearly every perceptual comparison passes regardless of the images", minMatchRate))
+		}
 		responseMap = map[string]interface{}{
 			"status":           status,
 			"mode":             "perceptual",

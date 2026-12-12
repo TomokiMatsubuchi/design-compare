@@ -4270,6 +4270,56 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 	})
 
+	// Issue #980: min_match < 1.0 は status を変えず warnings で知らせる。
+	// A (左白/右黒) vs D (上白/下黒) は一致率 50% 前後の不一致ペアで、
+	// 他の warnings (一様・アスペクト比・ignore_region) は付かない。
+	t.Run("Perceptual_MinMatchBelow1_Warns", func(t *testing.T) {
+		cases := []struct {
+			minMatch    float64
+			wantStatus  string
+			wantWarning string // 空なら warnings が付かないこと
+		}{
+			{0.0, "success", "min_match is 0.00% (< 1.0%); nearly every perceptual comparison passes regardless of the images"},
+			{1.0, "success", ""}, // 境界: 1.0 では警告なし (一致率 >= 1.0 で合格)
+			{98.0, "mismatch", ""},
+		}
+		for _, tc := range cases {
+			req := mcp.CallToolRequest{
+				Params: mcp.CallToolParams{
+					Arguments: map[string]any{
+						"mode":         "perceptual",
+						"image_path_a": pathA,
+						"image_path_b": pathD,
+						"min_match":    tc.minMatch,
+					},
+				},
+			}
+			res, err := compareDesignHandler(context.Background(), req)
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			if res.IsError {
+				t.Fatalf("min_match=%v: unexpected error: %v", tc.minMatch, res.Content[0].(mcp.TextContent).Text)
+			}
+			var result map[string]interface{}
+			json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+			if result["status"] != tc.wantStatus {
+				t.Errorf("min_match=%v: status=%v, want %v", tc.minMatch, result["status"], tc.wantStatus)
+			}
+			warnings, hasWarnings := result["warnings"]
+			if tc.wantWarning == "" {
+				if hasWarnings {
+					t.Errorf("min_match=%v: warnings=%v, want none", tc.minMatch, warnings)
+				}
+				continue
+			}
+			warnList, ok := warnings.([]interface{})
+			if !ok || len(warnList) != 1 || warnList[0] != tc.wantWarning {
+				t.Errorf("min_match=%v: warnings=%v, want [%q]", tc.minMatch, warnings, tc.wantWarning)
+			}
+		}
+	})
+
 	t.Run("Perceptual_MinMatch_OutOfRange", func(t *testing.T) {
 		for _, val := range []float64{-1.0, 101.0} {
 			req := mcp.CallToolRequest{

@@ -69,6 +69,8 @@ image A / B のいずれかが一様と検出された場合、status / match_ra
 
 `ignore_region` 指定時に両画像のピクセル寸法が異なる場合も、同じ `x,y,w,h` が各画像自身の座標に当たるため `warnings` に注意を追加します（`details` の注記と同じ趣旨。範囲内なら `out_of_bounds_regions` は出ません）。
 
+`perceptual` で `min_match` が 1.0 未満（0 を含む）の場合も、合否がほぼ画像内容に依存しないため status / match_rate は変えず `warnings` に `min_match is X.XX% (< 1.0%); nearly every perceptual comparison passes regardless of the images` を付けます。`min_match` が 1.0 以上のときはこの警告は付きません。
+
 `strict` モードでも、差分ピクセル数が 0 かつマスク後の両画像が単色ベタ塗りのとき（真っ白スクショ同士、`ignore_region` による全面マスクなど）、status / match_rate は変えず `warnings` に `degenerate comparison: both images are uniform; strict match may be vacuous (blank capture failure or over-broad ignore_region)` を付けます。透過は perceptual と同じ白背景合成で判定します。通常の明暗パターンを持つ同一ペアではこの警告は付きません。
 
 `diff_regions` を 10 件に切り詰めたときは、切り詰め前の総数を `diff_region_count` として返します（`len(diff_regions) < diff_region_count` なら打ち切り）。`diff_regions` の 10 件を全件と誤認して 11 件目以降の崩れを見落とさないよう、`diff_region_count` とあわせて読んでください。切り捨ては `warnings` には載せません (Issue #918)。
@@ -117,7 +119,7 @@ Go サーバーのツールの JSON Schema では `figma_layout` / `web_layout` 
 | `threshold` | number | `layout_tree` | 0.0–1.0 | 0.15 | BoundingBox の幾何差分（相対座標・相対サイズの L2 距離）に対する許容差。 |
 | `threshold` | number | `perceptual` | 1.0–100.0 | 98.0 | 後方互換のため `min_match`（一致率%）のエイリアスとして受け付ける。1.0 未満は strict モードの 0.0–1.0 スケールとの混同を防ぐためエラーになる。`min_match` との同時指定もエラー。**`min_match` の使用を推奨。** |
 | `threshold` | number | `strict` | 0.0–1.0 | 0.1 | 色差の許容度（pixelmatch の color diff tolerance）。 |
-| `min_match` | number | `perceptual` | 0.0–100.0 | 98.0 | 合格に必要な最低一致率（%）。実効値（`threshold` エイリアス解決後を含む）は応答の `min_match` として常に返される。判定は表示桁（小数第2位）に丸めた一致率に対して行う。 |
+| `min_match` | number | `perceptual` | 0.0–100.0 | 98.0 | 合格に必要な最低一致率（%）。実効値（`threshold` エイリアス解決後を含む）は応答の `min_match` として常に返される。判定は表示桁（小数第2位）に丸めた一致率に対して行う。1.0 未満を指定すると、ほぼどんな画像ペアでも合格するため `warnings` が付けられる（status は変えない）。 |
 | `min_match` | number | `strict` | 0.0–100.0 | なし | 合格に必要な最低一致率（%）。未指定なら判定に使わず `max_diff_pixels` のみで判定する。指定時は `max_diff_pixels` と併用され、どちらか一方でも超過すると `mismatch`。`max_diff_pixels` を省略したまま指定し、既定 0 が判定を支配して `mismatch` になったときだけ（一致率は `min_match` 以上なのに差分ピクセルで落ちた場合）、status / match_rate は変えず応答へ `warnings` を付ける。合格時（差分 0 など）には付けない。判定は表示桁（小数第2位）に丸めた一致率に対して行う。 |
 | `pass_rate` | number | `layout_tree` | 0.0–100.0 | 98.0 | 合格に必要な最低一致率（%）。判定は表示桁（小数第2位）に丸めた一致率に対して行う。 |
 | `absolute_tolerance_px` | number | `layout_tree` | 0 以上 | 未指定時は `threshold` の実効値 | 絶対座標（生 px）空間で比較されるペア（親なし、幅・高さ 0 の親、解決できない `parent`）に対する許容差（px、L2 距離）。親比で比較されるペアには引き続き `threshold`（0.0–1.0）が適用される。未指定時は `threshold` の値を px として使うため、既定 `threshold`=0.15 のときは従来どおり 0.15px で判定され、応答の `absolute_tolerance_px` に実効値が返る（常時）。 |
