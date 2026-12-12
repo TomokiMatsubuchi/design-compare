@@ -2337,6 +2337,10 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			if v, ok := result["skipped_zero_geometry_nodes"]; !ok || v != float64(0) {
 				t.Errorf("skipped_zero_geometry_nodes=%v (present=%v), want 0", v, ok)
 			}
+			// Issue #960: 旧フィールド skipped_zero_geometry は 0 のとき省略する。
+			if v, ok := result["skipped_zero_geometry"]; ok {
+				t.Errorf("skipped_zero_geometry should be omitted when 0, got %v", v)
+			}
 			if _, ok := result["unresolved_parent_refs"]; ok {
 				t.Errorf("unresolved_parent_refs should be omitted when empty: %v", result["unresolved_parent_refs"])
 			}
@@ -2383,6 +2387,10 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			}
 			if result["skipped_zero_geometry_nodes"] != float64(1) {
 				t.Errorf("skipped_zero_geometry_nodes=%v, want 1", result["skipped_zero_geometry_nodes"])
+			}
+			// Issue #960: 1 件除外のとき旧フィールドも 1 を載せる。
+			if result["skipped_zero_geometry"] != float64(1) {
+				t.Errorf("skipped_zero_geometry=%v, want 1", result["skipped_zero_geometry"])
 			}
 			details, _ := result["details"].([]interface{})
 			wantLine := "1 nodes were not checked because their width/height is 0 (hidden elements or mis-keyed geometry)"
