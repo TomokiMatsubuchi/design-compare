@@ -1558,6 +1558,78 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 	})
 
+	t.Run("LayoutTree_MaxMatchedDetails", func(t *testing.T) {
+		var figmaB, webB strings.Builder
+		figmaB.WriteString("[")
+		webB.WriteString("[")
+		for i := 0; i < 25; i++ {
+			if i > 0 {
+				figmaB.WriteString(",")
+				webB.WriteString(",")
+			}
+			fmt.Fprintf(&figmaB, `{"id":"%d","name":"n%d","x":%d,"y":0,"w":10,"h":10}`, i, i, i*20)
+			fmt.Fprintf(&webB, `{"selector":".n%d","x":%d,"y":0,"w":10,"h":10}`, i, i*20)
+		}
+		figmaB.WriteString("]")
+		webB.WriteString("]")
+		call := func(extra map[string]any) map[string]interface{} {
+			args := map[string]any{"mode": "layout_tree", "figma_layout": figmaB.String(), "web_layout": webB.String(), "absolute_tolerance_px": 5.0}
+			for k, v := range extra {
+				args[k] = v
+			}
+			res, err := compareDesignHandler(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: args}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.IsError {
+				t.Fatalf("handler error: %s", res.Content[0].(mcp.TextContent).Text)
+			}
+			var m map[string]interface{}
+			if err := json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &m); err != nil {
+				t.Fatal(err)
+			}
+			return m
+		}
+		matchedLines := func(m map[string]interface{}) (int, string) {
+			details, _ := m["details"].([]interface{})
+			n := 0
+			omit := ""
+			for _, d := range details {
+				s, _ := d.(string)
+				if strings.HasPrefix(s, "Matched:") {
+					n++
+				}
+				if strings.Contains(s, "more matched pairs omitted") {
+					omit = s
+				}
+			}
+			return n, omit
+		}
+		// 未指定 = 既定 20。matched_nodes は 25 のまま。
+		m := call(nil)
+		if n, omit := matchedLines(m); n != 20 || omit != "... and 5 more matched pairs omitted (max_matched_details=20)" {
+			t.Errorf("default: matched lines=%d omit=%q", n, omit)
+		}
+		if m["matched_nodes"] != float64(25) {
+			t.Errorf("matched_nodes=%v, want 25", m["matched_nodes"])
+		}
+		// 明示 0 = 無制限、明示 5 = 上限 5。
+		if n, omit := matchedLines(call(map[string]any{"max_matched_details": 0.0})); n != 25 || omit != "" {
+			t.Errorf("explicit 0: matched=%d omit=%q", n, omit)
+		}
+		if n, omit := matchedLines(call(map[string]any{"max_matched_details": 5.0})); n != 5 || omit != "... and 20 more matched pairs omitted (max_matched_details=5)" {
+			t.Errorf("explicit 5: matched=%d omit=%q", n, omit)
+		}
+		// 負数はエラー。
+		res, err := compareDesignHandler(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: map[string]any{"mode": "layout_tree", "figma_layout": figmaB.String(), "web_layout": webB.String(), "max_matched_details": -1.0}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.IsError || !strings.Contains(res.Content[0].(mcp.TextContent).Text, "max_matched_details must be >= 0") {
+			t.Errorf("negative max_matched_details should error, got %v", res.Content[0].(mcp.TextContent).Text)
+		}
+	})
+
 	// =================================================================
 	// 2.10c. layout_tree モード: max_details で mismatched_pairs 等も切り詰める
 	// =================================================================

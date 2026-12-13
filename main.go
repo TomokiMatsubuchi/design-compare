@@ -127,6 +127,10 @@ func newCompareDesignTool() mcp.Tool {
 			mcp.Min(0),
 			mcp.Description("For 'layout_tree' and 'layout_integrity' modes: maximum number of detail lines to return (default 0 = unlimited). When greater than 0, the leading lines (summary first) are kept up to this count and a final omit line is appended ('... and N more details omitted'). In 'layout_tree', mismatched_pairs / mismatched_nodes / extra_web_nodes are also truncated to the same cap with mismatched_pairs_omitted / extra_web_nodes_omitted reporting how many were dropped (ignored_nodes is not truncated so it stays aligned with ignored_count). Useful to keep large layout comparisons from flooding the MCP client context. In 'layout_integrity', 'details' and 'issues' are truncated to the same cap with issues_omitted reporting how many issues were dropped; 'issue_count' stays the full count so pass/fail and total size remain visible."),
 		),
+		mcp.WithInteger("max_matched_details",
+			mcp.Min(0),
+			mcp.Description("For 'layout_tree' mode only: maximum number of 'Matched:' lines in 'details' (default 20 when omitted). When the matched-pair count exceeds the cap, the leading lines are kept and a final '... and N more matched pairs omitted' line is appended; 'matched_nodes' and 'matched_pairs' always report the full count. Explicit 0 = unlimited. Passing it in another mode is rejected as an unsupported parameter."),
+		),
 		mcp.WithNumber("threshold",
 			mcp.Description("Sensitivity threshold. For 'strict' mode, color diff tolerance (0.0 to 1.0, default 0.1). For 'layout_tree', BoundingBox tolerance (0.0 to 1.0, default 0.15). For backward compatibility, 'perceptual' mode also accepts this as a minimum match percentage (1.0 to 100.0, default 98.0) when 'min_match' is omitted; specifying both in perceptual mode is an error. Prefer 'min_match' to avoid confusion with the 0.0–1.0 tolerance scale."),
 		),
@@ -505,6 +509,7 @@ var modeParamSupport = map[string]map[string]bool{
 	"ignore_region":         {"layout_tree": true, "perceptual": true, "strict": true, "layout_integrity": true},
 	"count_extra_web":       {"layout_tree": true},
 	"max_details":           {"layout_tree": true, "layout_integrity": true},
+	"max_matched_details":   {"layout_tree": true},
 	"generate_diff":         {"perceptual": true, "strict": true},
 	"diff_on_mismatch":      {"perceptual": true, "strict": true},
 	"diff_image_content":    {"perceptual": true, "strict": true},
@@ -933,6 +938,18 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		if maxDetails < 0 {
 			return mcp.NewToolResultError("max_details must be >= 0 (0 = unlimited)."), nil
 		}
+		// 一致ペア行の上限: 未指定時は既定 20、明示 0 は無制限（区別するため presence で解決）。
+		maxMatchedDetails := comparator.DefaultMaxMatchedDetails
+		if _, present := request.GetArguments()["max_matched_details"]; present {
+			v, err := intArg(request, "max_matched_details", 0)
+			if err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
+			}
+			if v < 0 {
+				return mcp.NewToolResultError("max_matched_details must be >= 0 (0 = unlimited)."), nil
+			}
+			maxMatchedDetails = v
+		}
 
 		// 除外領域 (ignore_region) をパースする (形式は画像モードと共通)。
 		// layout_tree では BoundingBox の中心点が領域内にあるノードを両側から除外する。
@@ -942,7 +959,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		treeResult, err := comparator.CompareLayoutTrees(figmaLayout, webLayout, tolerance, absoluteTolerancePx, passRate, ignoreList, countExtraWeb, ignoreRegions)
+		treeResult, err := comparator.CompareLayoutTrees(figmaLayout, webLayout, tolerance, absoluteTolerancePx, passRate, ignoreList, countExtraWeb, ignoreRegions, maxMatchedDetails)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Layout Tree comparison failed: %v", err)), nil
 		}

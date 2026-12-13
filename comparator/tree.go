@@ -124,7 +124,20 @@ func RoundMatchRateDisplay(rate float64) float64 {
 	return math.Round(rate*100) / 100
 }
 
-func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTolerancePx float64, passRate float64, ignoreList []string, countExtraWeb bool, ignoreRegions []Region) (*LayoutTreeResult, error) {
+// DefaultMaxMatchedDetails は details の一致ペア行 ("Matched: '…'") の既定上限。
+// 件数は matched_nodes / matched_pairs に構造化して残るため、行を省略しても
+// 一致数は失われない。呼び出し元が上限を指定しない場合はこの値を使う。
+const DefaultMaxMatchedDetails = 20
+
+// CompareLayoutTrees は構造比較を行う。省略可能な第 9 引数
+// maxMatchedDetails を渡すと details の一致ペア行の上限を上書きする
+// (0 以下は無制限)。省略時は DefaultMaxMatchedDetails。matched_pairs /
+// matched_nodes は上限の影響を受けず全件返す。
+func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTolerancePx float64, passRate float64, ignoreList []string, countExtraWeb bool, ignoreRegions []Region, maxMatchedDetails ...int) (*LayoutTreeResult, error) {
+	maxMatched := DefaultMaxMatchedDetails
+	if len(maxMatchedDetails) > 0 {
+		maxMatched = maxMatchedDetails[0]
+	}
 	// tolerance / passRate の範囲検証は呼び出し元 (main.go) で行われるため、
 	// ここでは負値のデフォルト補完は不要。
 
@@ -541,7 +554,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 	// "Matched: …" の羅列の後ろに失敗行が埋もれないようにする。
 	details = append(details, mismatchDetails...)
 	details = append(details, extraWebDetails...)
-	details = append(details, matchedPairDetails...)
+	details = append(details, LimitMatchedPairDetails(matchedPairDetails, maxMatched)...)
 
 	return &LayoutTreeResult{
 		MatchRate:              matchRate,
@@ -574,6 +587,20 @@ func limitMaxKeep(n, maxDetails int) (keep, omitted int) {
 		return n, 0
 	}
 	return maxDetails, n - maxDetails
+}
+
+// LimitMatchedPairDetails は一致ペア行を maxMatched 件に切り詰める。
+// maxMatched <= 0 は無制限。件数を超える場合は先頭 maxMatched 件を残し、
+// 末尾に省略行を付ける。matched_pairs / matched_nodes は対象外（全件）。
+func LimitMatchedPairDetails(lines []string, maxMatched int) []string {
+	keep, omitted := limitMaxKeep(len(lines), maxMatched)
+	if omitted == 0 {
+		return lines
+	}
+	limited := make([]string, 0, keep+1)
+	limited = append(limited, lines[:keep]...)
+	limited = append(limited, fmt.Sprintf("... and %d more matched pairs omitted (max_matched_details=%d)", omitted, maxMatched))
+	return limited
 }
 
 // LimitLayoutTreeDetails は layout_tree / layout_integrity の details を
