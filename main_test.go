@@ -2666,6 +2666,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 					if _, ok := result["viewport_preset"]; ok {
 						t.Errorf("viewport_preset should be omitted when explicit size differs from preset: %v", result["viewport_preset"])
 					}
+					if result["viewport_preset_overridden"] != true {
+						t.Errorf("viewport_preset_overridden=%v, want true when explicit size differs from preset", result["viewport_preset_overridden"])
+					}
 				})
 			}
 		})
@@ -2694,6 +2697,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			if result["viewport_preset"] != "ipad_landscape" {
 				t.Errorf("preset echo=%v, want ipad_landscape when explicit size exactly matches preset", result["viewport_preset"])
 			}
+			if _, ok := result["viewport_preset_overridden"]; ok {
+				t.Errorf("viewport_preset_overridden should be omitted when explicit size exactly matches preset: %v", result["viewport_preset_overridden"])
+			}
 		})
 
 		t.Run("Wide1100_Mismatch_Landscape", func(t *testing.T) {
@@ -2720,6 +2726,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			// プリセット名を含めない (Issue #923)。
 			if _, ok := result["viewport_preset"]; ok {
 				t.Errorf("viewport_preset should be omitted when explicit size differs from preset: %v", result["viewport_preset"])
+			}
+			if result["viewport_preset_overridden"] != true {
+				t.Errorf("viewport_preset_overridden=%v, want true when explicit size differs from default preset", result["viewport_preset_overridden"])
 			}
 		})
 
