@@ -35,6 +35,7 @@ type WebNode struct {
 // Space は比較空間: "relative"（親ボックス比）または "absolute"（生 px）。
 // dx/dy/dw/dh の単位はこの値に従う。
 type MismatchedNode struct {
+	FigmaID     string  `json:"figma_id"`
 	FigmaName   string  `json:"figma_name"`
 	WebSelector string  `json:"web_selector"`
 	Diff        float64 `json:"diff"`
@@ -50,6 +51,7 @@ type MismatchedNode struct {
 // Reason は "exceeds_tolerance" または "no_unused_web_elements"。
 // Space は exceeds_tolerance 時のみ: "relative"（親ボックス比）または "absolute"（生 px）。
 type MismatchPair struct {
+	FigmaID       string   `json:"figma_id"`
 	FigmaName     string   `json:"figma_name"`
 	WebSelector   string   `json:"web_selector,omitempty"` // 候補枯渇時は空
 	GeometricDiff float64  `json:"geometric_diff,omitempty"`
@@ -464,6 +466,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 			// なさないため、幾何差分ではなく「候補が枯渇した」ことを明示するメッセージを出す。
 			mismatchDetails = append(mismatchDetails, fmt.Sprintf("Figma Node '%s' did not match any Web element: no unused Web element is left to compare (Web side has fewer elements than the Figma side)", fn.Name))
 			mismatchedPairs = append(mismatchedPairs, MismatchPair{
+				FigmaID:   fn.ID,
 				FigmaName: fn.Name,
 				Reason:    "no_unused_web_elements",
 			})
@@ -489,6 +492,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 			}
 			mismatchDetails = append(mismatchDetails, mismatchDetail)
 			mismatchedNodes = append(mismatchedNodes, MismatchedNode{
+				FigmaID:     fn.ID,
 				FigmaName:   fn.Name,
 				WebSelector: bestMatchSelector,
 				Diff:        minDiff,
@@ -500,6 +504,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 			})
 			tol := pairTolerance
 			mismatchedPairs = append(mismatchedPairs, MismatchPair{
+				FigmaID:       fn.ID,
 				FigmaName:     fn.Name,
 				WebSelector:   bestMatchSelector,
 				GeometricDiff: minDiff,

@@ -266,8 +266,8 @@ func TestLayoutTree_MismatchMessages(t *testing.T) {
 			t.Fatalf("Expected 1 mismatched_pairs entry, got %#v", result.MismatchedPairs)
 		}
 		mp := result.MismatchedPairs[0]
-		if mp.FigmaName != "childB" || mp.Reason != "no_unused_web_elements" || mp.WebSelector != "" || mp.GeometricDiff != 0 || mp.Tolerance != nil {
-			t.Errorf("Expected figma_name=childB reason=no_unused_web_elements empty selector/diff/nil tolerance, got %#v", mp)
+		if mp.FigmaID != "3" || mp.FigmaName != "childB" || mp.Reason != "no_unused_web_elements" || mp.WebSelector != "" || mp.GeometricDiff != 0 || mp.Tolerance != nil {
+			t.Errorf("Expected figma_id=3 figma_name=childB reason=no_unused_web_elements empty selector/diff/nil tolerance, got %#v", mp)
 		}
 	})
 
@@ -312,8 +312,11 @@ func TestLayoutTree_MismatchMessages(t *testing.T) {
 			t.Fatalf("Expected 1 mismatched_nodes entry, got %#v", result.MismatchedNodes)
 		}
 		mn := result.MismatchedNodes[0]
-		if mn.FigmaName != "hero" || mn.WebSelector != ".hero" {
-			t.Errorf("Expected figma_name=hero web_selector=.hero, got figma_name=%q web_selector=%q", mn.FigmaName, mn.WebSelector)
+		if mn.FigmaID != "1" || mn.FigmaName != "hero" || mn.WebSelector != ".hero" {
+			t.Errorf("Expected figma_id=1 figma_name=hero web_selector=.hero, got figma_id=%q figma_name=%q web_selector=%q", mn.FigmaID, mn.FigmaName, mn.WebSelector)
+		}
+		if b, err := json.Marshal(mn); err != nil || !strings.Contains(string(b), `"figma_id":"1"`) {
+			t.Errorf("Expected mismatched_nodes JSON to contain figma_id=1, got %s err=%v", b, err)
 		}
 		// details は %.2f で同じ値を出す。Figma(0,0,100,100) vs Web(50,0,100,100) → dx=-50。
 		// 親なしなので絶対座標空間（space=absolute、dx/dw は px）。
@@ -341,8 +344,11 @@ func TestLayoutTree_MismatchMessages(t *testing.T) {
 			t.Fatalf("Expected 1 mismatched_pairs entry, got %#v", result.MismatchedPairs)
 		}
 		mp := result.MismatchedPairs[0]
-		if mp.FigmaName != "hero" || mp.WebSelector != ".hero" || mp.Reason != "exceeds_tolerance" {
-			t.Errorf("Expected figma_name=hero web_selector=.hero reason=exceeds_tolerance, got %#v", mp)
+		if mp.FigmaID != "1" || mp.FigmaName != "hero" || mp.WebSelector != ".hero" || mp.Reason != "exceeds_tolerance" {
+			t.Errorf("Expected figma_id=1 figma_name=hero web_selector=.hero reason=exceeds_tolerance, got %#v", mp)
+		}
+		if b, err := json.Marshal(mp); err != nil || !strings.Contains(string(b), `"figma_id":"1"`) {
+			t.Errorf("Expected mismatched_pairs JSON to contain figma_id=1, got %s err=%v", b, err)
 		}
 		if mp.Space != "absolute" {
 			t.Errorf("Expected mismatched_pairs space=absolute, got %q", mp.Space)
