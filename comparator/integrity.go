@@ -84,6 +84,10 @@ type LayoutIntegrityResult struct {
 	// ParentOverflowSkippedZeroGeom は親ノードは入力にあるが w/h が 0 以下のため
 	// parent_overflow をスキップした checkable 子の件数（status は変えない）。
 	ParentOverflowSkippedZeroGeom int `json:"parent_overflow_skipped_zero_geom,omitempty"`
+	// SkippedParentRefs は ParentOverflowSkippedZeroGeom と同じ子ごとに 1 件、
+	// parent_overflow をスキップした子の selector を出現順で返す（非空時のみ）。
+	// 件数だけでなく「どの子が未検査か」を応答だけから特定できるようにする（Issue #1014）。
+	SkippedParentRefs []string `json:"skipped_parent_refs,omitempty"`
 	// SkippedZeroGeometry は w/h が 0 以下のため checkable から外したノード数。
 	// 一部だけ零サイズのときも件数を返し、success を「全要素検査済み」と誤認させない（Issue #555）。
 	SkippedZeroGeometry int `json:"skipped_zero_geometry,omitempty"`
@@ -276,6 +280,7 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 
 	var issues []LayoutIssue
 	var parentChecked, skippedUnresolved, skippedZeroGeom int
+	var skippedParentRefs []string
 	// ゼロ幾何親で parent_overflow をスキップした親セレクタ（出現順・重複なし）。
 	// details の代表表示用（件数は skippedZeroGeom。Issue #696）。
 	var zeroGeomParentSelectors []string
@@ -301,6 +306,7 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 		// 親が bySelector に無い: 入力欠落は unresolved_parent_refs、ゼロ幾何は件数+代表セレクタ。
 		if presentSelectors[wn.Parent] {
 			skippedZeroGeom++
+			skippedParentRefs = append(skippedParentRefs, wn.Selector)
 			if !seenZeroGeomParent[wn.Parent] {
 				seenZeroGeomParent[wn.Parent] = true
 				zeroGeomParentSelectors = append(zeroGeomParentSelectors, wn.Parent)
@@ -315,6 +321,7 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 	result.IssueCount = len(issues)
 	result.Issues = issues
 	result.ParentOverflowSkippedZeroGeom = skippedZeroGeom
+	result.SkippedParentRefs = skippedParentRefs
 	summary := fmt.Sprintf("Checked %d nodes at viewport %.0fx%.0f CSS px%s. Found %d layout issues.",
 		len(checkable), viewportW, viewportH, viewportPresetNote(viewportW, viewportH), len(issues))
 	if skippedUnresolved > 0 || skippedZeroGeom > 0 {

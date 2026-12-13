@@ -2821,6 +2821,11 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			if result["parent_overflow_skipped_zero_geom"] != float64(1) {
 				t.Errorf("parent_overflow_skipped_zero_geom=%v", result["parent_overflow_skipped_zero_geom"])
 			}
+			// Issue #1014: スキップした子の selector を非空時のみ返す。
+			refs, ok := result["skipped_parent_refs"].([]interface{})
+			if !ok || len(refs) != 1 || refs[0] != "#child" {
+				t.Errorf("skipped_parent_refs=%v, want [#child]", result["skipped_parent_refs"])
+			}
 		})
 
 		// Issue #460: ignore_nodes で除外した親は unresolved にしない（索引は除外前の元リスト）。

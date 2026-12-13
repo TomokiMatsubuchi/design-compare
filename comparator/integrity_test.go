@@ -89,6 +89,10 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if strings.Contains(string(raw), `"unresolved_parent_refs"`) {
 			t.Errorf("unresolved_parent_refs should be omitempty when empty, got %s", raw)
 		}
+		// Issue #1014: ゼロ幾何親でのスキップが無いとき skipped_parent_refs は省略する。
+		if len(res.SkippedParentRefs) != 0 || strings.Contains(string(raw), `"skipped_parent_refs"`) {
+			t.Errorf("skipped_parent_refs should be omitted when empty, got %v / %s", res.SkippedParentRefs, raw)
+		}
 	})
 
 	t.Run("wide_900_mismatch_portrait_ok_landscape", func(t *testing.T) {
@@ -348,6 +352,10 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if res.ParentOverflowSkippedZeroGeom != 0 {
 			t.Fatalf("expected no zero-geom skips, got %d", res.ParentOverflowSkippedZeroGeom)
 		}
+		// Issue #1014: 親欠落のスキップは skipped_parent_refs に入れない。
+		if len(res.SkippedParentRefs) != 0 {
+			t.Fatalf("missing parent must not appear in skipped_parent_refs, got %v", res.SkippedParentRefs)
+		}
 		if len(res.Details) == 0 || !strings.Contains(res.Details[0], "Skipped parent_overflow") || !strings.Contains(res.Details[0], "1 unresolved parent ref") {
 			t.Fatalf("details should mention skipped parent_overflow, got %v", res.Details)
 		}
@@ -435,6 +443,13 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if res.ParentOverflowSkippedZeroGeom != 1 {
 			t.Fatalf("parent_overflow_skipped_zero_geom=%d", res.ParentOverflowSkippedZeroGeom)
 		}
+		// Issue #1014: Issue の例（#wrap は #child の親で w=h=0）と同じ形で、子の selector を返す。
+		if len(res.SkippedParentRefs) != res.ParentOverflowSkippedZeroGeom || len(res.SkippedParentRefs) != 1 || res.SkippedParentRefs[0] != "#child" {
+			t.Fatalf("skipped_parent_refs=%v, want [#child] matching the skip count", res.SkippedParentRefs)
+		}
+		if raw, _ := json.Marshal(res); !strings.Contains(string(raw), `"skipped_parent_refs":["#child"]`) {
+			t.Errorf("response JSON should carry skipped_parent_refs=[#child], got %s", raw)
+		}
 		if len(res.Details) == 0 || !strings.Contains(res.Details[0], "1 zero-geometry parent") {
 			t.Fatalf("details should mention zero-geometry skip, got %v", res.Details)
 		}
@@ -468,6 +483,10 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if res.ParentOverflowSkippedZeroGeom != 2 {
 			t.Fatalf("parent_overflow_skipped_zero_geom=%d, want 2", res.ParentOverflowSkippedZeroGeom)
 		}
+		// Issue #1014: 子ごとに出現順で並び、件数と一致する。
+		if !stringSlicesEqual(res.SkippedParentRefs, []string{"#child-a", "#child-b"}) {
+			t.Fatalf("skipped_parent_refs=%v, want [#child-a #child-b]", res.SkippedParentRefs)
+		}
 		if res.ParentCheckedNodes != 0 {
 			t.Errorf("parent_checked_nodes=%d, want 0", res.ParentCheckedNodes)
 		}
@@ -481,6 +500,21 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 		if !foundSkip {
 			t.Errorf("expected details line %q, got %v", wantSkip, res.Details)
+		}
+	})
+
+	// Issue #1014: 同一 selector の子が重なっても子ごとに 1 件残し、件数と一致させる。
+	t.Run("skipped_parent_refs_per_child_including_duplicate_selector", func(t *testing.T) {
+		web := `[{"selector":"#wrap","x":100,"y":100,"w":0,"h":0},{"selector":"#child","x":0,"y":0,"w":500,"h":50,"parent":"#wrap"},{"selector":"#child","x":0,"y":60,"w":400,"h":40,"parent":"#wrap"}]`
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Status != "success" || res.CheckedNodes != 2 || res.ParentOverflowSkippedZeroGeom != 2 {
+			t.Fatalf("status/checked/skipped must stay success/2/2, got %#v", res)
+		}
+		if !stringSlicesEqual(res.SkippedParentRefs, []string{"#child", "#child"}) {
+			t.Fatalf("skipped_parent_refs=%v, want [#child #child] (one per child)", res.SkippedParentRefs)
 		}
 	})
 
@@ -499,6 +533,9 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 		if len(res.UnresolvedParentRefs) != 0 {
 			t.Fatalf("unexpected unresolved_parent_refs=%v", res.UnresolvedParentRefs)
+		}
+		if !stringSlicesEqual(res.SkippedParentRefs, []string{"#child"}) {
+			t.Fatalf("skipped_parent_refs=%v, want [#child]", res.SkippedParentRefs)
 		}
 	})
 
