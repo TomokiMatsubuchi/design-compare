@@ -6400,7 +6400,8 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			}
 		})
 
-		t.Run("perceptual_empty_bytes", func(t *testing.T) {
+		// 0 バイトは形式非対応ではなく空データの明示エラーを返し、ヒントは付けない (Issue #1006)。
+		t.Run("perceptual_empty_bytes_omits_formats_hint", func(t *testing.T) {
 			emptyPath := filepath.Join(tmpDir, "empty.bin")
 			if err := os.WriteFile(emptyPath, nil, 0o644); err != nil {
 				t.Fatalf("failed to write empty fixture: %v", err)
@@ -6419,14 +6420,14 @@ func TestVRTUnifiedCompare(t *testing.T) {
 				t.Fatalf("handler failed: %v", err)
 			}
 			if !res.IsError {
-				t.Fatalf("Expected decode error for empty image B, got content=%v", res.Content[0].(mcp.TextContent).Text)
+				t.Fatalf("Expected error for empty image B, got content=%v", res.Content[0].(mcp.TextContent).Text)
 			}
 			got := res.Content[0].(mcp.TextContent).Text
-			if !strings.Contains(got, "failed to decode image B") {
-				t.Errorf("Expected image B decode error, got %q", got)
+			if !strings.Contains(got, "image_path_b is empty (0 bytes)") {
+				t.Errorf("Expected image B empty-data error, got %q", got)
 			}
-			if !strings.Contains(got, formatsHint) {
-				t.Errorf("Expected supported-formats hint, got %q", got)
+			if strings.Contains(got, formatsHint) {
+				t.Errorf("Expected no supported-formats hint for empty image, got %q", got)
 			}
 		})
 	})
@@ -7025,6 +7026,69 @@ func TestResolveImageInput_HeaderDimensions(t *testing.T) {
 			t.Fatalf("normal JPEG path: %v", err)
 		}
 	})
+}
+
+// TestResolveImageInput_EmptyData は 0 バイトの画像入力 (path / base64) が
+// 形式非対応のヒントではなく空データの明示エラーを返すことを検証する (Issue #1006)。
+func TestResolveImageInput_EmptyData(t *testing.T) {
+	tmpDir := t.TempDir()
+	emptyPath := filepath.Join(tmpDir, "empty.png")
+	if err := os.WriteFile(emptyPath, nil, 0o644); err != nil {
+		t.Fatalf("write empty png: %v", err)
+	}
+	validPath := saveTempImage(t, tmpDir, "valid.png", generateSolidImage(10, 10, color.White))
+
+	for _, tc := range []struct {
+		name        string
+		pathValue   string
+		base64Value string
+		want        string
+	}{
+		{"empty_file", emptyPath, "", "image_path_a is empty (0 bytes); the image may have failed to download or save"},
+		{"empty_data_uri_payload", "", "data:image/png;base64,", "image_a_base64 is empty (0 bytes); the image may have failed to download or save"},
+		{"whitespace_only_base64", "", " \t\n", "image_a_base64 is empty (0 bytes); the image may have failed to download or save"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := resolveImageInput(tc.pathValue, tc.base64Value, "image_path_a", "image_a_base64")
+			if err == nil {
+				t.Fatal("expected resolveImageInput to reject empty image data")
+			}
+			if got := err.Error(); got != tc.want {
+				t.Errorf("error: got %q want %q", got, tc.want)
+			}
+			if strings.Contains(err.Error(), comparator.UnsupportedImageFormatHint) {
+				t.Errorf("error must not contain unsupported-format hint, got %q", err.Error())
+			}
+		})
+	}
+
+	// ハンドラ経由でも空データの文面が返り、形式ヒントが付かないことを検証する。
+	for _, tc := range []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"handler_empty_file", map[string]any{"mode": "perceptual", "image_path_a": emptyPath, "image_path_b": validPath}, "image_path_a is empty (0 bytes)"},
+		{"handler_empty_base64", map[string]any{"mode": "perceptual", "image_a_base64": "data:image/png;base64,", "image_path_b": validPath}, "image_a_base64 is empty (0 bytes)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: tc.args}}
+			res, err := compareDesignHandler(context.Background(), req)
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			if !res.IsError {
+				t.Fatalf("expected error for empty image, got %v", res.Content[0].(mcp.TextContent).Text)
+			}
+			got := res.Content[0].(mcp.TextContent).Text
+			if !strings.Contains(got, tc.want) {
+				t.Errorf("expected error to contain %q, got %q", tc.want, got)
+			}
+			if strings.Contains(got, comparator.UnsupportedImageFormatHint) {
+				t.Errorf("expected no unsupported-format hint for empty image, got %q", got)
+			}
+		})
+	}
 }
 
 // TestResolveImageInput_FileSizeLimit は MaxInputFileBytes を超えるパス入力が
