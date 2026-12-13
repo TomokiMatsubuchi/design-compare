@@ -48,6 +48,17 @@ Use the **Figma MCP server** to fetch:
 
 Keys are `w` / `h` — **not** `width` / `height`. Save the array to `$RUN/figma_layout.json` (or pass it inline as `figma_layout`).
 
+| Field | Required | Meaning |
+| :--- | :--- | :--- |
+| `id` | yes | Figma node id; the target other nodes reference via `parent` |
+| `name` | yes | Figma node name (used in details output and `ignore_nodes`) |
+| `x` / `y` / `w` / `h` | yes | Bounding box in absolute px on the Figma canvas |
+| `parent` | no | Parent node's `id` (must match another node's `id` in the same array); omit for a root node |
+
+See [README §2](../../README.md) ("Figma 側（FigmaNode）" table) for the full field definitions.
+
+**Coordinate origin — align the frame origin with the Web document origin:** a root node (no `parent`) is compared in raw px (absolute mode; `absolute_tolerance_px` applies), not as a ratio of a parent box. If you pass Figma canvas coordinates as-is, the frame's canvas offset (often far from 0,0) becomes a false mismatch against the Web node's document coordinates. Rebase the coordinates so the frame origin is the shared origin — e.g. set the root node's `x` / `y` to `0` (subtract the frame's canvas offset) — mirroring Step 2's rule that every Web node lives in one shared absolute space.
+
 ### Step 2: Gather Web Implementation Data
 Use your browser automation MCP tools (chrome-devtools-mcp or playwright-cli):
 - Capture page screenshot: Save to `$RUN/web.png` (e.g. `/tmp/design-compare-20261029-a1b2/web.png`).
