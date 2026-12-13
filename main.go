@@ -961,7 +961,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 
 		treeResult, err := comparator.CompareLayoutTrees(figmaLayout, webLayout, tolerance, absoluteTolerancePx, passRate, ignoreList, countExtraWeb, ignoreRegions, maxMatchedDetails)
 		if err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("Layout Tree comparison failed: %v", err)), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Layout tree mode input error: %v", err)), nil
 		}
 		treeResult.Details = comparator.LimitLayoutTreeDetails(treeResult.Details, maxDetails)
 		// mismatched_pairs / mismatched_nodes / extra_web_nodes も同じ max_details に切り詰める。

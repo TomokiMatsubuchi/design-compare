@@ -2288,6 +2288,47 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 	})
 
+	// CompareLayoutTrees のエラーは必須キー欠落等の入力 JSON の不備であり、
+	// 比較の失敗ではない。同ハンドラ内の他の入力エラー・layout_integrity と
+	// 同じく "Layout tree mode input error:" 接頭辞で返す（Issue #1025）。
+	t.Run("LayoutTree_InvalidLayoutInputError", func(t *testing.T) {
+		figmaOK := `[{"id":"1","name":"c","x":0,"y":0,"w":10,"h":10}]`
+		webOK := `[{"selector":"#c","x":0,"y":0,"w":10,"h":10}]`
+		cases := []struct {
+			name string
+			args map[string]any
+			want string
+		}{
+			{
+				name: "figma_missing_w",
+				args: map[string]any{"mode": "layout_tree", "figma_layout": `[{"id":"1","name":"c","x":0,"y":0,"width":10,"h":10}]`, "web_layout": webOK},
+				want: "Layout tree mode input error: Figma layout node at index 0 is missing required field 'w'",
+			},
+			{
+				name: "web_missing_w",
+				args: map[string]any{"mode": "layout_tree", "figma_layout": figmaOK, "web_layout": `[{"selector":"#c","x":0,"y":0,"width":10,"h":10}]`},
+				want: "Layout tree mode input error: Web layout node at index 0 is missing required field 'w'",
+			},
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				res, err := compareDesignHandler(context.Background(), mcp.CallToolRequest{
+					Params: mcp.CallToolParams{Arguments: c.args},
+				})
+				if err != nil {
+					t.Fatalf("handler failed: %v", err)
+				}
+				if !res.IsError {
+					t.Fatal("expected IsError for invalid layout JSON")
+				}
+				got := res.Content[0].(mcp.TextContent).Text
+				if !strings.HasPrefix(got, c.want) {
+					t.Fatalf("error text=%q, want prefix %q", got, c.want)
+				}
+			})
+		}
+	})
+
 	// =================================================================
 	// 2.13. layout_tree モード: ignore_region による領域除外
 	// =================================================================
