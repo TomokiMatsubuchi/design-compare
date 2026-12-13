@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"strings"
 )
 
@@ -704,20 +705,25 @@ func JSONArrayRequiredError(key string) error {
 }
 
 // rewriteLayoutShapeError は layout JSON のデコードで出た型不一致
-// (*json.UnmarshalTypeError) のメッセージを、ノード object の配列で渡し直せる
-// 文面に置き換える。err はそのまま返すので、構文エラー等は現行どおりになる。
+// (*json.UnmarshalTypeError) のメッセージを利用者向け文面に置き換える。
+// err が型不一致でなければそのまま返すので、構文エラー等は現行どおりになる。
 //
-// 置き換えるのは「配列全体」と「配列要素そのもの」の型不一致だけ。要素内の
-// フィールド型（例: w に文字列）は誤り箇所が具体的に分かるため元のメッセージを保つ
-// （typeErr.Field が非空ならフィールド型の誤り）。
+// 「配列全体」「配列要素そのもの」の型不一致は配列・object 形式を案内し、
+// 要素内フィールドの型不一致（typeErr.Field が非空、例: w に文字列）は、
+// 問題のフィールドと実際の JSON 型・期待する JSON 型を伝える。
 // index < 0 は配列全体、0 以上はその要素 index を指す。
 //
 // Go 内部型名（[]json.RawMessage / comparator.FigmaNode 等）は MCP クライアントの
-// エージェントが読み取っても自己修復に使えないため出さない（Issue #835）。
+// エージェントが読み取っても自己修復に使えないため出さない（Issue #835、#1009）。
+// typeErr.Field はノード構造体の JSON キー名、typeErr.Value は encoding/json が
+// 付ける型の説明（数値オーバーフロー時は元の数値リテラルを含む）で、Go 型名は入らない。
 func rewriteLayoutShapeError(key string, index int, err error) error {
 	var typeErr *json.UnmarshalTypeError
-	if !errors.As(err, &typeErr) || typeErr.Field != "" {
+	if !errors.As(err, &typeErr) {
 		return err
+	}
+	if typeErr.Field != "" {
+		return layoutFieldTypeError(key, typeErr)
 	}
 	if index >= 0 {
 		return fmt.Errorf("%s element at index %d must be a JSON object (a JSON %s is not supported); pass node objects such as %s",
@@ -725,6 +731,27 @@ func rewriteLayoutShapeError(key string, index int, err error) error {
 	}
 	return fmt.Errorf("%s must be a JSON array of node objects (a JSON %s is not supported); pass the nodes as an array, e.g. %s",
 		key, typeErr.Value, "["+layoutNodeExampleJSON(key)+"]")
+}
+
+// layoutFieldTypeError はノード要素内フィールドの型不一致を利用者向けに文面化する。
+// 期待する JSON 型はノード構造体のフィールド型（float64 / string のみ）から決める。
+// 要素 index は呼び出し元の "at element %d" 文脈が付ける。
+func layoutFieldTypeError(key string, typeErr *json.UnmarshalTypeError) error {
+	expected := ""
+	if typeErr.Type != nil {
+		switch typeErr.Type.Kind() {
+		case reflect.Float64:
+			expected = "number"
+		case reflect.String:
+			expected = "string"
+		}
+	}
+	if expected == "" {
+		return fmt.Errorf("%s field '%s' has the wrong JSON type (got %s); pass '%s' with its expected JSON type",
+			key, typeErr.Field, typeErr.Value, typeErr.Field)
+	}
+	return fmt.Errorf("%s field '%s' has the wrong JSON type (got %s); pass '%s' as a JSON %s",
+		key, typeErr.Field, typeErr.Value, typeErr.Field, expected)
 }
 
 // layoutNodeExampleJSON は key ごとの最小ノード object 例を返す。エラー文面に
