@@ -1,6 +1,6 @@
 {
   "name": "design-compare",
-  "version": "1.0.14",
+  "version": "1.0.15",
   "description": "Design comparison MCP plugin for Codex",
   "skills": "./skills/"
 }
