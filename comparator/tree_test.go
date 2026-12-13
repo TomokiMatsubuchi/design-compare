@@ -890,6 +890,113 @@ func TestLayoutTree_IgnoredParentKeepsRelativeCoords(t *testing.T) {
 	})
 }
 
+// TestLayoutTree_CanvasOffsetWarning verifies that absolute-coordinate pairs
+// differing by one uniform translation with no size change produce a
+// non-destructive CanvasOffsetWarning (also appended to details), while
+// varying offsets, size changes, or all-matching pairs produce none.
+func TestLayoutTree_CanvasOffsetWarning(t *testing.T) {
+	const tolerance = 0.15
+	const passRate = 98.0
+
+	t.Run("uniform_offset_warns", func(t *testing.T) {
+		figmaJSON := `[
+			{"id":"1","name":"a","x":100,"y":50,"w":100,"h":100},
+			{"id":"2","name":"b","x":500,"y":400,"w":100,"h":100}
+		]`
+		webJSON := `[
+			{"selector":"#a","x":0,"y":0,"w":100,"h":100},
+			{"selector":"#b","x":400,"y":350,"w":100,"h":100}
+		]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.Status != "mismatch" {
+			t.Errorf("Expected status 'mismatch', got '%s'", result.Status)
+		}
+		if !strings.Contains(result.CanvasOffsetWarning, "dx: 100 px, dy: 50 px") {
+			t.Errorf("Expected CanvasOffsetWarning with uniform offset (100, 50), got %q", result.CanvasOffsetWarning)
+		}
+		var inDetails bool
+		for _, d := range result.Details {
+			if d == result.CanvasOffsetWarning && d != "" {
+				inDetails = true
+			}
+		}
+		if !inDetails {
+			t.Errorf("Expected warning also in details, got %v", result.Details)
+		}
+	})
+
+	t.Run("issue_example_single_root_offset", func(t *testing.T) {
+		figmaJSON := `[
+			{"id":"1","name":"frame","x":100,"y":50,"w":400,"h":300},
+			{"id":"2","name":"child","x":150,"y":100,"w":100,"h":50,"parent":"1"}
+		]`
+		webJSON := `[
+			{"selector":".frame","x":0,"y":0,"w":400,"h":300},
+			{"selector":".child","x":50,"y":50,"w":100,"h":50,"parent":".frame"}
+		]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.MatchRate != 50.0 || result.Status != "mismatch" {
+			t.Errorf("Expected 50%% mismatch, got %.2f%% %s", result.MatchRate, result.Status)
+		}
+		if !strings.Contains(result.CanvasOffsetWarning, "dx: 100 px, dy: 50 px") {
+			t.Errorf("Expected CanvasOffsetWarning with offset (100, 50), got %q", result.CanvasOffsetWarning)
+		}
+	})
+
+	t.Run("varying_offsets_no_warning", func(t *testing.T) {
+		figmaJSON := `[
+			{"id":"1","name":"a","x":100,"y":50,"w":100,"h":100},
+			{"id":"2","name":"b","x":500,"y":400,"w":100,"h":100}
+		]`
+		webJSON := `[
+			{"selector":"#a","x":0,"y":0,"w":100,"h":100},
+			{"selector":"#b","x":480,"y":400,"w":100,"h":100}
+		]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.CanvasOffsetWarning != "" {
+			t.Errorf("Expected no CanvasOffsetWarning for varying dx, got %q", result.CanvasOffsetWarning)
+		}
+	})
+
+	t.Run("size_change_no_warning", func(t *testing.T) {
+		figmaJSON := `[{"id":"1","name":"a","x":100,"y":50,"w":400,"h":300}]`
+		webJSON := `[{"selector":"#a","x":0,"y":0,"w":410,"h":300}]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.CanvasOffsetWarning != "" {
+			t.Errorf("Expected no CanvasOffsetWarning when dw != 0, got %q", result.CanvasOffsetWarning)
+		}
+	})
+
+	t.Run("all_matching_no_warning", func(t *testing.T) {
+		figmaJSON := `[{"id":"1","name":"a","x":0,"y":0,"w":100,"h":100}]`
+		webJSON := `[{"selector":"#a","x":0,"y":0,"w":100,"h":100}]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.CanvasOffsetWarning != "" {
+			t.Errorf("Expected no CanvasOffsetWarning when all pairs match, got %q", result.CanvasOffsetWarning)
+		}
+	})
+}
+
 // TestLayoutTree_ZeroGeometryWarning verifies that when a majority of nodes
 // have explicit w=0 and h=0, CompareLayoutTrees still returns the same status
 // as before (non-destructive) but sets ZeroGeometryWarning. Missing w/h keys

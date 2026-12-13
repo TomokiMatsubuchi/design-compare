@@ -235,6 +235,7 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 | `mismatched_pairs_omitted` | number | 切り詰め時のみ | `mismatched_pairs` から省略した件数（`max_details` > 0 かつ実件数が上限超のとき）。 |
 | `matched_pairs` | object[] | 非空時のみ | 一致ペア。`figma_name` / `web_selector`（details の `Matched: '…' ↔ '…'` と同じ対応）。 |
 | `zero_geometry_warning` | string | 非空時のみ | 過半数ノードの `w` または `h` が 0 のときの誤用検出。 |
+| `canvas_offset_warning` | string | 非空時のみ | 絶対座標で比較されたペアが少なくとも 1 件不一致で、全ペアの `dw` / `dh` が 1px 以内かつ `dx` / `dy` が一律（1px 以内）のときの原点ズレ検出。Figma キャンバス原点と Web の原点がずれている可能性がある旨と平行移動量（dx, dy）を案内し、`details` にも同じ文を 1 行追加する。`status` / `match_rate` は変えない。 |
 | `unresolved_parent_refs` | string[] | 非空時のみ | 解決できない、または自己参照の `parent`。 |
 | `duplicate_node_identifiers` | string[] | 非空時のみ | 入力内で重複した Figma `id` / Web `selector`（例: `Figma: '1:23'` / `Web: '.item'`）。親参照インデックスは先勝ちのまま。`status` / `match_rate` は変えない。 |
 | `duplicate_web_selectors` | string[] | 非空時のみ | 入力内で 2 回以上現れた Web `selector`（接頭辞なし、初出順に 1 回ずつ。例: `.card`）。`duplicate_node_identifiers` の Web 側と同じ対象を、`mismatched_pairs` の `web_selector` とそのまま突き合わせられる形で返す。親参照は先勝ちのまま、`status` / `match_rate` は変えない。`layout_integrity` でも同フィールドを返す（`status` / `issue_count` は変えない）。 |

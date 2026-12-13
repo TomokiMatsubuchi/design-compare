@@ -81,6 +81,7 @@ type LayoutTreeResult struct {
 	MismatchedPairs        []MismatchPair   `json:"mismatched_pairs,omitempty"`
 	MatchedPairs           []MatchedPair    `json:"matched_pairs,omitempty"`
 	ZeroGeometryWarning    string           `json:"zero_geometry_warning,omitempty"`
+	CanvasOffsetWarning    string           `json:"canvas_offset_warning,omitempty"`
 	UnresolvedParentRefs   []string         `json:"unresolved_parent_refs,omitempty"`
 	DuplicateIdentifiers   []string         `json:"duplicate_node_identifiers,omitempty"`
 	DuplicateWebSelectors  []string         `json:"duplicate_web_selectors,omitempty"`
@@ -347,6 +348,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 	var extraWebDetails []string
 	var mismatchedNodes []MismatchedNode
 	var mismatchedPairs []MismatchPair
+	var absoluteDiffs []absolutePairDiff
 
 	// 使用済みWebノードを追跡し、1対1対応を保証する（重複マッチによる一致率水増しを防ぐ）
 	usedWeb := make(map[int]bool)
@@ -421,6 +423,12 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 		pairTolerance := tolerance
 		if bestAbs {
 			pairTolerance = absoluteTolerancePx
+		}
+		if bestMatchIdx >= 0 && bestAbs {
+			absoluteDiffs = append(absoluteDiffs, absolutePairDiff{
+				dx: bestDiffX, dy: bestDiffY, dw: bestDiffW, dh: bestDiffH,
+				mismatched: minDiff > pairTolerance,
+			})
 		}
 		// 許容誤差以内なら「テンプレートとして同じ位置・サイズで配置されている」と判定
 		if bestMatchIdx >= 0 && minDiff <= pairTolerance {
@@ -524,6 +532,10 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 	if absoluteModePairs > 0 {
 		details = append(details, fmt.Sprintf("%d pairs were compared in absolute pixel space (no usable parent); tolerance applies to pixel units there; set absolute_tolerance_px to tune it", absoluteModePairs))
 	}
+	canvasOffsetWarning := canvasOffsetWarningMsg(absoluteDiffs)
+	if canvasOffsetWarning != "" {
+		details = append(details, canvasOffsetWarning)
+	}
 	// 不一致と余分なWebノードを一致ペアより先に置く。ノード数が多いページで
 	// "Matched: …" の羅列の後ろに失敗行が埋もれないようにする。
 	details = append(details, mismatchDetails...)
@@ -546,6 +558,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 		MismatchedPairs:        mismatchedPairs,
 		MatchedPairs:           matchedPairs,
 		ZeroGeometryWarning:    zeroGeometryWarning,
+		CanvasOffsetWarning:    canvasOffsetWarning,
 		UnresolvedParentRefs:   unresolvedParentRefs,
 		DuplicateIdentifiers:   duplicateIdentifiers,
 		DuplicateWebSelectors:  duplicateWebSelectors,
@@ -736,6 +749,47 @@ func IsJSONObjectPayload(s string) bool {
 	}
 	var obj map[string]json.RawMessage
 	return json.Unmarshal([]byte(s), &obj) == nil
+}
+
+// absolutePairDiff は絶対座標空間で比較されたペアの幾何差分（生 px）。
+// canvasOffsetWarningMsg がキャンバス原点ズレの判定に使う。
+type absolutePairDiff struct {
+	dx, dy, dw, dh float64
+	mismatched     bool
+}
+
+// canvasOffsetEpsilonPx は「同じ平行移動」「サイズ変化なし」とみなす微小許容差（px）。
+const canvasOffsetEpsilonPx = 1.0
+
+// canvasOffsetWarningMsg は絶対座標ペアが少なくとも 1 件不一致で、全ペアの
+// dw/dh が 1px 以内かつ dx/dy が最初の不一致ペアと 1px 以内にそろうときに、
+// キャンバス原点ズレの可能性を案内する警告文を返す。status は変えない。
+func canvasOffsetWarningMsg(diffs []absolutePairDiff) string {
+	if len(diffs) == 0 {
+		return ""
+	}
+	var ref *absolutePairDiff
+	for i := range diffs {
+		d := &diffs[i]
+		if math.Abs(d.dw) > canvasOffsetEpsilonPx || math.Abs(d.dh) > canvasOffsetEpsilonPx {
+			return ""
+		}
+		if d.mismatched && ref == nil {
+			ref = d
+		}
+	}
+	if ref == nil {
+		return ""
+	}
+	if math.Abs(ref.dx) <= canvasOffsetEpsilonPx && math.Abs(ref.dy) <= canvasOffsetEpsilonPx {
+		return ""
+	}
+	for _, d := range diffs {
+		if math.Abs(d.dx-ref.dx) > canvasOffsetEpsilonPx || math.Abs(d.dy-ref.dy) > canvasOffsetEpsilonPx {
+			return ""
+		}
+	}
+	return fmt.Sprintf("All absolute-coordinate pairs differ by a uniform translation (dx: %g px, dy: %g px) with dw/dh within 1 px; the Figma canvas origin and the Web origin may be offset -- subtract the Figma frame origin from the Figma coordinates to align them", ref.dx, ref.dy)
 }
 
 // zeroGeometryWarningIfMajority は Figma / Web のいずれかで、幅または高さが 0 の
