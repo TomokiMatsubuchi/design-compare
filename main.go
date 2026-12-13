@@ -1481,6 +1481,11 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		if integrityResult.ParentOverflowSkippedZeroGeom > 0 {
 			responseMap["parent_overflow_skipped_zero_geom"] = integrityResult.ParentOverflowSkippedZeroGeom
 		}
+		// 親の w/h が 0 以下で parent_overflow をスキップした子ごとの selector。
+		// status は変えず、非空時のみ返す (Issue #1014)。
+		if len(integrityResult.SkippedParentRefs) > 0 {
+			responseMap["skipped_parent_refs"] = integrityResult.SkippedParentRefs
+		}
 		// w/h<=0 のため checkable から外した件数。一部だけ零サイズでも success と
 		// 「全要素検査済み」を誤認させない（Issue #555）。1 以上のときのみ返す。
 		if integrityResult.SkippedZeroGeometry > 0 {
