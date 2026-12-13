@@ -1,7 +1,9 @@
 package comparator
 
 import (
+	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -1710,6 +1712,16 @@ func TestLayoutTree_TypeMismatchIncludesElementIndex(t *testing.T) {
 		if !strings.Contains(got, "failed to parse Figma layout JSON at element 1") {
 			t.Errorf("error %q should include Figma element index 1", got)
 		}
+		for _, want := range []string{"figma_layout field 'w' has the wrong JSON type (got string)", "pass 'w' as a JSON number"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("error %q should contain %q", got, want)
+			}
+		}
+		for _, internal := range []string{"cannot unmarshal", "FigmaNode", "WebNode", "comparator.", "float64"} {
+			if strings.Contains(got, internal) {
+				t.Errorf("error %q should not expose %q", got, internal)
+			}
+		}
 	})
 
 	t.Run("web_w_string", func(t *testing.T) {
@@ -1723,7 +1735,83 @@ func TestLayoutTree_TypeMismatchIncludesElementIndex(t *testing.T) {
 		if !strings.Contains(got, "failed to parse Web layout JSON at element 1") {
 			t.Errorf("error %q should include Web element index 1", got)
 		}
+		for _, want := range []string{"web_layout field 'w' has the wrong JSON type (got string)", "pass 'w' as a JSON number"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("error %q should contain %q", got, want)
+			}
+		}
+		for _, internal := range []string{"cannot unmarshal", "FigmaNode", "WebNode", "comparator.", "float64"} {
+			if strings.Contains(got, internal) {
+				t.Errorf("error %q should not expose %q", got, internal)
+			}
+		}
 	})
+
+	t.Run("web_selector_number", func(t *testing.T) {
+		_, err := CompareLayoutTrees(validFigma,
+			`[{"selector":123,"x":0,"y":0,"w":100,"h":100}]`,
+			tolerance, tolerance, passRate, nil, false, nil)
+		if err == nil {
+			t.Fatal("expected parse error for Web selector type mismatch")
+		}
+		got := err.Error()
+		for _, want := range []string{
+			"failed to parse Web layout JSON at element 0",
+			"web_layout field 'selector' has the wrong JSON type (got number)",
+			"pass 'selector' as a JSON string",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("error %q should contain %q", got, want)
+			}
+		}
+		for _, internal := range []string{"cannot unmarshal", "WebNode", "comparator."} {
+			if strings.Contains(got, internal) {
+				t.Errorf("error %q should not expose %q", got, internal)
+			}
+		}
+	})
+
+	t.Run("figma_x_bool", func(t *testing.T) {
+		_, err := CompareLayoutTrees(
+			`[{"id":"1","name":"A","x":true,"y":0,"w":100,"h":100}]`,
+			validWeb, tolerance, tolerance, passRate, nil, false, nil)
+		if err == nil {
+			t.Fatal("expected parse error for Figma x type mismatch")
+		}
+		got := err.Error()
+		for _, want := range []string{
+			"failed to parse Figma layout JSON at element 0",
+			"figma_layout field 'x' has the wrong JSON type (got bool)",
+			"pass 'x' as a JSON number",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("error %q should contain %q", got, want)
+			}
+		}
+		for _, internal := range []string{"cannot unmarshal", "FigmaNode", "comparator."} {
+			if strings.Contains(got, internal) {
+				t.Errorf("error %q should not expose %q", got, internal)
+			}
+		}
+	})
+}
+
+// TestLayoutFieldTypeError_UnknownGoType は、ノード構造体に無い Go 型の
+// UnmarshalTypeError でも Go 型名を出さず、フィールド名と実際の JSON 型だけを伝える。
+func TestLayoutFieldTypeError_UnknownGoType(t *testing.T) {
+	got := layoutFieldTypeError("web_layout", &json.UnmarshalTypeError{
+		Value:  "bool",
+		Type:   reflect.TypeOf(0),
+		Struct: "WebNode",
+		Field:  "w",
+	}).Error()
+	want := "web_layout field 'w' has the wrong JSON type (got bool); pass 'w' with its expected JSON type"
+	if got != want {
+		t.Errorf("layoutFieldTypeError = %q, want %q", got, want)
+	}
+	if strings.Contains(got, "WebNode") || strings.Contains(got, "int") {
+		t.Errorf("error %q should not expose Go type names", got)
+	}
 }
 
 // TestLayoutTree_ShapeMismatchGuidesArrayFormat verifies that a payload whose
@@ -1802,9 +1890,9 @@ func TestLayoutTree_ShapeMismatchGuidesArrayFormat(t *testing.T) {
 		})
 	}
 
-	// 要素内フィールドの型誤りは誤り箇所が具体的に分かるため置き換えない
-	// （形状エラーではなくキー値の誤り）。
-	t.Run("field_type_mismatch_kept", func(t *testing.T) {
+	// 要素内フィールドの型誤りは形状エラーではなくキー値の誤りとして、
+	// フィールド名と期待する JSON 型を示す（Go 内部型名は出さない）。
+	t.Run("field_type_mismatch_guided", func(t *testing.T) {
 		_, err := CompareLayoutTrees(
 			`[{"id":"1","name":"A","x":0,"y":0,"w":"100","h":100}]`,
 			validWeb, tolerance, tolerance, passRate, nil, false, nil)
@@ -1812,11 +1900,22 @@ func TestLayoutTree_ShapeMismatchGuidesArrayFormat(t *testing.T) {
 			t.Fatal("expected a field type error")
 		}
 		got := err.Error()
-		if !strings.Contains(got, "failed to parse Figma layout JSON at element 0") || !strings.Contains(got, "FigmaNode.w") {
-			t.Errorf("error %q should keep the field-level detail", got)
+		for _, want := range []string{
+			"failed to parse Figma layout JSON at element 0",
+			"figma_layout field 'w' has the wrong JSON type (got string)",
+			"pass 'w' as a JSON number",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("error %q should contain %q", got, want)
+			}
 		}
 		if strings.Contains(got, "must be a JSON array of node objects") {
 			t.Errorf("field-level error %q must not be reported as a shape error", got)
+		}
+		for _, internal := range []string{"cannot unmarshal", "FigmaNode", "comparator.", "float64"} {
+			if strings.Contains(got, internal) {
+				t.Errorf("error %q should not expose %q", got, internal)
+			}
 		}
 	})
 }
