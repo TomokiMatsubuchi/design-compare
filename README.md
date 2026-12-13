@@ -133,6 +133,7 @@ Go サーバーのツールの JSON Schema では `figma_layout` / `web_layout` 
 | `viewport_height` | number | `layout_integrity` | 0 より大 | 1024 | CSS ピクセルのビューポート高さ。指定時は `viewport_preset` の高さを上書きする。 |
 | `count_extra_web` | boolean | `layout_tree` | true / false | false | `true` の場合、どの Figma ノードにもマッチしなかった Web ノード（実装側の余分な要素）を一致率の分母に加算して一致率を下げる。 |
 | `max_details` | integer | `layout_tree` / `layout_integrity` | 0 以上 | 0 | `details` 行の最大件数。0（未指定）は無制限。1 以上のとき先頭から指定件数に切り詰め、末尾に `... and N more details omitted (max_details=M)` を付ける。`layout_tree` は加えて `mismatched_pairs` / `mismatched_nodes` / `extra_web_nodes` も同じ件数に切り詰め、省略時は `mismatched_pairs_omitted` / `extra_web_nodes_omitted` を返す（`extra_web_count` は実件数のまま。`ignored_nodes` は `ignored_count` と一致させるため対象外）。`layout_integrity` は `details` と `issues` を同じ件数に切り詰め、省略時は `issues_omitted` を返す（`issue_count` は実件数のまま）。 |
+| `max_matched_details` | integer | `layout_tree` | 0 以上 | 20（未指定時） | `details` の一致ペア行（`Matched: '…' ↔ '…'`）の最大件数。未指定時は 20。超過時は先頭から指定件数を残し、末尾に `... and N more matched pairs omitted (max_matched_details=M)` を付ける。明示的な 0 は無制限。`matched_nodes` / `matched_pairs` は全件のまま返す。`max_details` とは独立に適用され、`max_details` の切り詰めはその後に行われる。CLI では `--max-matched-details` に対応する。 |
 | `generate_diff` | boolean | `perceptual` / `strict` | true / false | true | `false` の場合は差分画像の PNG/base64 化を行わず、`diff_image` は空文字列で返される。`strict` の `diff_regions` は in-memory マスクから算出するため `false` でも返る。 |
 | `diff_on_mismatch` | boolean | `perceptual` / `strict` | true / false | false | `true` かつ判定が `success` の場合、応答の `diff_image` を空文字列にする（失敗時の分析用に差分画像は残しつつ、成功時のトークン消費を抑える）。`generate_diff=false` のときはもともと空。 |
 | `diff_image_content` | boolean | `perceptual` / `strict` | true / false | false | `true` かつ `diff_image` が空でない場合、JSON テキストの後に MCP image コンテンツ（`image/png`）を付ける。既定は JSON のみ。 |
@@ -233,7 +234,7 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 | `mismatched_nodes` | object[] | 非空時のみ | tolerance 超過の不一致ペア。`figma_name` / `web_selector` / `diff` / `dx` / `dy` / `dw` / `dh` / `space`（`relative` = 親ボックス比、`absolute` = 生 px。`dx`/`dw` の単位はこの値に従う。`details` の幾何差分と同じ数値）。`max_details` > 0 のときは先頭からその件数までに切り詰め。 |
 | `mismatched_pairs` | object[] | 非空時のみ | 不一致ペア（tolerance 超過と Web 候補枯渇の両方）。`figma_name` / `reason`（`exceeds_tolerance` \| `no_unused_web_elements`）。超過時は `web_selector` / `geometric_diff` / `tolerance` / `space`（`relative` \| `absolute`）も付く。`max_details` > 0 のときは先頭からその件数までに切り詰め。 |
 | `mismatched_pairs_omitted` | number | 切り詰め時のみ | `mismatched_pairs` から省略した件数（`max_details` > 0 かつ実件数が上限超のとき）。 |
-| `matched_pairs` | object[] | 非空時のみ | 一致ペア。`figma_name` / `web_selector`（details の `Matched: '…' ↔ '…'` と同じ対応）。 |
+| `matched_pairs` | object[] | 非空時のみ | 一致ペア。`figma_name` / `web_selector`（details の `Matched: '…' ↔ '…'` と同じ対応）。`matched_pairs` 自体は全件返すが、details の `Matched:` 行は `max_matched_details`（既定 20、明示 0 で無制限）で切り詰められ、省略時は `... and N more matched pairs omitted` 行を付ける。 |
 | `zero_geometry_warning` | string | 非空時のみ | 過半数ノードの `w` または `h` が 0 のときの誤用検出。 |
 | `canvas_offset_warning` | string | 非空時のみ | 絶対座標で比較されたペアが少なくとも 1 件不一致で、全ペアの `dw` / `dh` が 1px 以内かつ `dx` / `dy` が一律（1px 以内）のときの原点ズレ検出。Figma キャンバス原点と Web の原点がずれている可能性がある旨と平行移動量（dx, dy）を案内し、`details` にも同じ文を 1 行追加する。`status` / `match_rate` は変えない。 |
 | `unresolved_parent_refs` | string[] | 非空時のみ | 解決できない、または自己参照の `parent`。 |
@@ -506,7 +507,7 @@ pi remove npm:design-compare   # アンインストール
 | `figma_layout` / `figma_layout_path` | `layout_tree` |
 | `web_layout` / `web_layout_path` | `layout_tree`, `layout_integrity` |
 | `ignore_nodes` | `layout_tree`, `layout_integrity` |
-| `count_extra_web` / `pass_rate` / `absolute_tolerance_px` | `layout_tree` |
+| `count_extra_web` / `pass_rate` / `absolute_tolerance_px` / `max_matched_details` | `layout_tree` |
 | `max_details` | `layout_tree`, `layout_integrity` |
 | `ignore_region` | `layout_tree`, `perceptual`, `strict`, `layout_integrity` |
 | `generate_diff` / `diff_on_mismatch` / `diff_image_content` / `min_match` | `perceptual`, `strict` |

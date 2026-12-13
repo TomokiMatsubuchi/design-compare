@@ -1991,6 +1991,86 @@ func TestLimitLayoutTreeDetails(t *testing.T) {
 	})
 }
 
+func TestLimitMatchedPairDetails(t *testing.T) {
+	lines := make([]string, 25)
+	for i := range lines {
+		lines[i] = fmt.Sprintf("Matched: 'n%d' ↔ '.n%d'", i, i)
+	}
+	t.Run("default_and_explicit_cap_truncate_with_omit_line", func(t *testing.T) {
+		got := LimitMatchedPairDetails(lines, DefaultMaxMatchedDetails)
+		if len(got) != DefaultMaxMatchedDetails+1 {
+			t.Fatalf("expected %d kept + omit line, got %d: %v", DefaultMaxMatchedDetails, len(got), got)
+		}
+		for i := 0; i < DefaultMaxMatchedDetails; i++ {
+			if got[i] != lines[i] {
+				t.Errorf("line %d=%q, want %q", i, got[i], lines[i])
+			}
+		}
+		want := "... and 5 more matched pairs omitted (max_matched_details=20)"
+		if got[len(got)-1] != want {
+			t.Errorf("omit line=%q, want %q", got[len(got)-1], want)
+		}
+	})
+	t.Run("zero_is_unlimited_and_at_cap_unchanged", func(t *testing.T) {
+		if got := LimitMatchedPairDetails(lines, 0); len(got) != len(lines) {
+			t.Fatalf("max=0 should keep all %d, got %d", len(lines), len(got))
+		}
+		if got := LimitMatchedPairDetails(lines[:20], 20); len(got) != 20 {
+			t.Fatalf("at cap should be unchanged, got %d", len(got))
+		}
+	})
+}
+
+func TestLayoutTree_MatchedPairDetailsCap(t *testing.T) {
+	var figmaB, webB strings.Builder
+	figmaB.WriteString("[")
+	webB.WriteString("[")
+	for i := 0; i < 25; i++ {
+		if i > 0 {
+			figmaB.WriteString(",")
+			webB.WriteString(",")
+		}
+		fmt.Fprintf(&figmaB, `{"id":"%d","name":"n%d","x":%d,"y":0,"w":10,"h":10}`, i, i, i*20)
+		fmt.Fprintf(&webB, `{"selector":".n%d","x":%d,"y":0,"w":10,"h":10}`, i, i*20)
+	}
+	figmaB.WriteString("]")
+	webB.WriteString("]")
+	countMatched := func(details []string) (matched int, omit string) {
+		for _, d := range details {
+			if strings.HasPrefix(d, "Matched:") {
+				matched++
+			}
+			if strings.Contains(d, "more matched pairs omitted") {
+				omit = d
+			}
+		}
+		return matched, omit
+	}
+	t.Run("default_caps_at_20_but_matched_counts_stay_full", func(t *testing.T) {
+		result, err := CompareLayoutTrees(figmaB.String(), webB.String(), 0.15, 5, 98, nil, false, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		matched, omit := countMatched(result.Details)
+		if matched != 20 || omit != "... and 5 more matched pairs omitted (max_matched_details=20)" {
+			t.Errorf("matched=%d omit=%q details=%v", matched, omit, result.Details)
+		}
+		if result.MatchedNodes != 25 || len(result.MatchedPairs) != 25 {
+			t.Errorf("MatchedNodes=%d MatchedPairs=%d, want 25/25", result.MatchedNodes, len(result.MatchedPairs))
+		}
+	})
+	t.Run("explicit_zero_is_unlimited", func(t *testing.T) {
+		result, err := CompareLayoutTrees(figmaB.String(), webB.String(), 0.15, 5, 98, nil, false, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		matched, omit := countMatched(result.Details)
+		if matched != 25 || omit != "" {
+			t.Errorf("matched=%d omit=%q", matched, omit)
+		}
+	})
+}
+
 func TestLimitLayoutTreeStructured(t *testing.T) {
 	newResult := func() *LayoutTreeResult {
 		return &LayoutTreeResult{
