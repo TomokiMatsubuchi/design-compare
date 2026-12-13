@@ -169,6 +169,41 @@ test("index.ts image parameters state the supported formats and the per-side 819
   assert.equal(countOccurrences(source, sizeLimit), 4, "each image parameter needs its own size-limit sentence");
 });
 
+// The native-array forwarding tests below bypass the Pi schema (they call
+// callCompareDesign directly), so pin the schema declarations themselves:
+// figma_layout/web_layout and ignore_nodes/ignore_region must each accept a
+// native array as well as a string, matching what Go accepts and what their
+// descriptions advertise. Source-text assertion, same approach as above,
+// because importing ./index.ts needs the peer dependencies.
+test("index.ts layout/ignore parameters accept a native array in addition to a string", () => {
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "index.ts"), "utf-8");
+  const ordered = ["figma_layout", "web_layout", "figma_layout_path", "ignore_nodes", "ignore_region", "count_extra_web"];
+  const sliceFor = (name: string): string => {
+    const marker = `${name}: Type.Optional(`;
+    const start = source.indexOf(marker);
+    assert.ok(start >= 0, `${name} must be declared as ${name}: Type.Optional(`);
+    const next = ordered[ordered.indexOf(name) + 1];
+    const end = next === undefined ? source.length : source.indexOf(`${next}: Type.Optional(`, start);
+    assert.ok(end > start, `${name} must be followed by ${next}`);
+    return source.slice(start, end);
+  };
+
+  const wants: Record<string, string[]> = {
+    figma_layout: ["Type.Union(", "Type.String()", "Type.Array(Type.Record(Type.String(), Type.Any()))"],
+    web_layout: ["Type.Union(", "Type.String()", "Type.Array(Type.Record(Type.String(), Type.Any()))"],
+    ignore_nodes: ["Type.Union([Type.String(), Type.Array(Type.String())]"],
+    ignore_region: ["Type.Union([Type.String(), Type.Array(Type.String())]"],
+  };
+  for (const [name, phrases] of Object.entries(wants)) {
+    const slice = sliceFor(name);
+    for (const phrase of phrases) {
+      assert.ok(slice.includes(phrase), `${name} must state ${JSON.stringify(phrase)}`);
+    }
+  }
+  assert.equal(countOccurrences(source, "Type.Array(Type.Record(Type.String(), Type.Any()))"), 2, "each layout parameter needs its own array form");
+  assert.equal(countOccurrences(source, "Type.Array(Type.String())"), 2, "each ignore parameter needs its own string-array form");
+});
+
 test("index.ts integer parameters are declared as Type.Integer", () => {
   const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "index.ts"), "utf-8");
   for (const name of ["max_details", "max_diff_pixels"]) {
