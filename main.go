@@ -1445,6 +1445,9 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			"viewport_width":  integrityResult.ViewportWidth,
 			"viewport_height": integrityResult.ViewportHeight,
 			"checked_nodes":   integrityResult.CheckedNodes,
+			// ignore 適用前の解析総数。0 件でも常時返し、checked_nodes が全件か
+			// 比較できるようにする（Issue #1020）。
+			"parsed_nodes": integrityResult.ParsedNodes,
 			// ゼロ幾何で未検査になった件数。0 件でも常時返す（Issue #954）。
 			"skipped_zero_geometry_nodes": integrityResult.SkippedZeroGeometryNodes,
 			"parent_checked_nodes":        integrityResult.ParentCheckedNodes,

@@ -60,6 +60,10 @@ type LayoutIntegrityResult struct {
 	ViewportWidth  float64 `json:"viewport_width"`
 	ViewportHeight float64 `json:"viewport_height"`
 	CheckedNodes   int     `json:"checked_nodes"`
+	// ParsedNodes は ignore 適用前の Web ノード総数（常時返す。Issue #1020）。
+	// checked_nodes と比べることで、除外・ゼロ幾何で検査しなかった分を含め
+	// 入力が全件検査されたかを応答だけで判定できる。
+	ParsedNodes int `json:"parsed_nodes"`
 	// ParentCheckedNodes は parent を解決できて包含検査を適用したノード数。
 	// layout_tree の absolute_mode_pairs と同種の診断。常時返し、0 なら
 	// parent_overflow が一度も走っていない（無言スキップの誤認防止。Issue #440）。
@@ -234,6 +238,7 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 		UnmatchedIgnoreRegions:   unmatchedIgnoreRegions,
 		UnresolvedParentRefs:     unresolvedParentRefs,
 		DuplicateWebSelectors:    duplicateWebSelectors,
+		ParsedNodes:              totalNodes,
 		SkippedZeroGeometry:      skippedZeroGeometry,
 		SkippedZeroGeometryNodes: skippedZeroGeometry,
 		ZeroGeometryWarning:      zeroGeometryWarning,

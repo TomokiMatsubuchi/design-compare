@@ -68,6 +68,13 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if res.ParentCheckedNodes != 0 {
 			t.Errorf("parent_checked_nodes=%d, want 0 (no parent refs)", res.ParentCheckedNodes)
 		}
+		// Issue #1020: ignore 前の解析総数も常時返る。
+		if res.ParsedNodes != 1 {
+			t.Errorf("parsed_nodes=%d, want 1", res.ParsedNodes)
+		}
+		if raw0, _ := json.Marshal(res); !strings.Contains(string(raw0), `"parsed_nodes":1`) {
+			t.Errorf("parsed_nodes should always be present, got %s", raw0)
+		}
 		// Issue #954: ゼロ幾何除外が無くても件数フィールドは常時返る。
 		if res.SkippedZeroGeometryNodes != 0 {
 			t.Errorf("skipped_zero_geometry_nodes=%d, want 0", res.SkippedZeroGeometryNodes)
@@ -778,6 +785,10 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if res.SkippedZeroGeometry != 1 {
 			t.Fatalf("skipped_zero_geometry=%d, want 1", res.SkippedZeroGeometry)
 		}
+		// Issue #1020: checked_nodes=1 でも解析総数 2 が分かり、全件検査と誤認しない。
+		if res.ParsedNodes != 2 {
+			t.Fatalf("parsed_nodes=%d, want 2", res.ParsedNodes)
+		}
 		// Issue #954: 新フィールドも同じ件数で、要約行の直後に未検査件数の行が来る。
 		if res.SkippedZeroGeometryNodes != 1 {
 			t.Fatalf("skipped_zero_geometry_nodes=%d, want 1", res.SkippedZeroGeometryNodes)
@@ -802,6 +813,22 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("details should note skipped zero-geometry nodes, got %v", res.Details)
+		}
+	})
+
+	t.Run("parsed_nodes_counts_nodes_before_ignore", func(t *testing.T) {
+		// Issue #1020: parsed_nodes は ignore 前の総数。除外ノードも含めるため、
+		// checked_nodes + ignored_count + skipped_zero_geometry_nodes と一致する。
+		web := `[{"selector":"#ok","x":0,"y":0,"w":100,"h":100},{"selector":"#collapsed","x":5000,"y":0,"w":0,"h":40},{"selector":"#ok2","x":0,"y":200,"w":50,"h":50},{"selector":"#ignored","x":0,"y":300,"w":50,"h":50}]`
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#ignored"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Status != "success" || res.CheckedNodes != 2 || res.IgnoredCount != 1 || res.SkippedZeroGeometryNodes != 1 {
+			t.Fatalf("got %#v", res)
+		}
+		if res.ParsedNodes != 4 {
+			t.Errorf("parsed_nodes=%d, want 4 (before ignore)", res.ParsedNodes)
 		}
 	})
 

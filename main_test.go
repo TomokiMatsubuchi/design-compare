@@ -2490,6 +2490,10 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			if result["status"] != "success" || result["checked_nodes"] != float64(1) {
 				t.Fatalf("got %#v", result)
 			}
+			// Issue #1020: 解析総数 2 を常時返し、checked_nodes=1 が全件でないと分かる。
+			if result["parsed_nodes"] != float64(2) {
+				t.Errorf("parsed_nodes=%v, want 2", result["parsed_nodes"])
+			}
 			if result["skipped_zero_geometry_nodes"] != float64(1) {
 				t.Errorf("skipped_zero_geometry_nodes=%v, want 1", result["skipped_zero_geometry_nodes"])
 			}
