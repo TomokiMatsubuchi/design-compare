@@ -284,6 +284,10 @@ func resolveImageInput(pathValue, base64Value, pathParam, base64Param string) ([
 		if err != nil {
 			return nil, fmt.Errorf("failed to decode %s: %w (standard base64 required; padding may be omitted)", base64Param, err)
 		}
+		// 0 バイトは形式非対応ではなく取得・保存失敗として早期に返す (Issue #1006)。
+		if len(data) == 0 {
+			return nil, fmt.Errorf("%s is empty (0 bytes); the image may have failed to download or save", base64Param)
+		}
 		if err := comparator.CheckHeaderDimensions(data, base64Param); err != nil {
 			return nil, err
 		}
@@ -292,6 +296,10 @@ func resolveImageInput(pathValue, base64Value, pathParam, base64Param string) ([
 		data, err := readLocalFile(pathValue, pathParam, comparator.MaxInputFileBytes)
 		if err != nil {
 			return nil, err
+		}
+		// 0 バイトは形式非対応ではなく取得・保存失敗として早期に返す (Issue #1006)。
+		if len(data) == 0 {
+			return nil, fmt.Errorf("%s is empty (0 bytes); the image may have failed to download or save", pathParam)
 		}
 		if err := comparator.CheckHeaderDimensions(data, pathParam); err != nil {
 			return nil, err
