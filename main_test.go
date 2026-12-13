@@ -747,6 +747,39 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 	})
 
+	t.Run("LayoutTree_CanvasOffsetWarning", func(t *testing.T) {
+		figmaLayout := `[
+			{"id":"1","name":"frame","x":100,"y":50,"w":400,"h":300},
+			{"id":"2","name":"child","x":150,"y":100,"w":100,"h":50,"parent":"1"}
+		]`
+		webLayout := `[
+			{"selector":".frame","x":0,"y":0,"w":400,"h":300},
+			{"selector":".child","x":50,"y":50,"w":100,"h":50,"parent":".frame"}
+		]`
+		req := mcp.CallToolRequest{
+			Params: mcp.CallToolParams{
+				Arguments: map[string]any{
+					"mode":         "layout_tree",
+					"figma_layout": figmaLayout,
+					"web_layout":   webLayout,
+				},
+			},
+		}
+		res, err := compareDesignHandler(context.Background(), req)
+		if err != nil {
+			t.Fatalf("handler failed: %v", err)
+		}
+		var result map[string]interface{}
+		json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+		if result["status"] != "mismatch" {
+			t.Errorf("Expected status to remain mismatch, got %v", result["status"])
+		}
+		got, ok := result["canvas_offset_warning"].(string)
+		if !ok || !strings.Contains(got, "dx: 100 px, dy: 50 px") {
+			t.Errorf("Expected canvas_offset_warning with uniform offset, got %v", result["canvas_offset_warning"])
+		}
+	})
+
 	// =================================================================
 	// 2.4.2. layout_tree モード: 解決できない parent 参照の通知
 	// =================================================================
