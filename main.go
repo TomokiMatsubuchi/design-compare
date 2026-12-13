@@ -1460,12 +1460,16 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		// 実効サイズがプリセットから変わった場合に名前を残すと、実際には検査して
 		// いない向きで検査済みと読めるため、含めない。未指定時は既定名を解決し、
 		// 前後空白は ViewportSizeForPreset と同じく除いて正規名で返す。
+		// 一致しない場合に viewport_preset_overridden: true を付け、プリセット名を
+		// 省いた理由 (上書き) を応答だけでも判別できるようにする (Issue #1029)。
 		resolvedPreset := strings.TrimSpace(preset)
 		if resolvedPreset == "" {
 			resolvedPreset = comparator.ViewportPresetIPadPortrait
 		}
 		if integrityResult.ViewportWidth == presetW && integrityResult.ViewportHeight == presetH {
 			responseMap["viewport_preset"] = resolvedPreset
+		} else {
+			responseMap["viewport_preset_overridden"] = true
 		}
 		// ignore_nodes / ignore_region で実際に除外したノード（過剰一致の検証用）。
 		// layout_tree と同様、非空時のみ返す。
