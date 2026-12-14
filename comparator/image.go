@@ -235,26 +235,28 @@ func decodeImageError(what string, err error) error {
 // 同様に warnings で通知する (Issue #1055)。
 // 切り捨てられたかどうかは切り詰め前の総数 (8 番目) で知らせる (Issue #918)。
 // warnings には載せない (SKILL.md が「空でない間は検証未完了」と扱うため)。
-func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff, includeAA bool, ignoreRegions []Region) (float64, int, int, string, []string, string, []DiffRegion, int, []string, error) {
+// 10 番目は画像矩形と交差するが完全には収まらない ignoreRegions の "x,y,w,h"
+// リスト (クリップされて意図より狭くマスクされた領域、Issue #1059)。
+func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff, includeAA bool, ignoreRegions []Region) (float64, int, int, string, []string, string, []DiffRegion, int, []string, []string, error) {
 	if err := ValidateImageSizeLimit(imgABytes, "design image"); err != nil {
-		return 0, 0, 0, "", nil, "", nil, 0, nil, err
+		return 0, 0, 0, "", nil, "", nil, 0, nil, nil, err
 	}
 	imgA, _, err := image.Decode(bytes.NewReader(imgABytes))
 	if err != nil {
-		return 0, 0, 0, "", nil, "", nil, 0, nil, decodeImageError("design image", err)
+		return 0, 0, 0, "", nil, "", nil, 0, nil, nil, decodeImageError("design image", err)
 	}
 
 	if err := ValidateImageSizeLimit(imgBBytes, "web screenshot"); err != nil {
-		return 0, 0, 0, "", nil, "", nil, 0, nil, err
+		return 0, 0, 0, "", nil, "", nil, 0, nil, nil, err
 	}
 	imgB, _, err := image.Decode(bytes.NewReader(imgBBytes))
 	if err != nil {
-		return 0, 0, 0, "", nil, "", nil, 0, nil, decodeImageError("web screenshot", err)
+		return 0, 0, 0, "", nil, "", nil, 0, nil, nil, decodeImageError("web screenshot", err)
 	}
 
 	normA, normB, err := ensureSameSize(imgA, imgB)
 	if err != nil {
-		return 0, 0, 0, "", nil, "", nil, 0, nil, err
+		return 0, 0, 0, "", nil, "", nil, 0, nil, nil, err
 	}
 
 	bounds := normA.Bounds()
@@ -263,27 +265,29 @@ func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff,
 	// 0次元画像は totalPixels=0 となり一致率計算が0除算 (NaN) になるため、
 	// 明示的なエラーとして報告する。
 	if w == 0 || h == 0 {
-		return 0, 0, 0, "", nil, imageSize, nil, 0, nil, fmt.Errorf("image dimensions are zero (%dx%d); strict comparison requires non-zero image size", w, h)
+		return 0, 0, 0, "", nil, imageSize, nil, 0, nil, nil, fmt.Errorf("image dimensions are zero (%dx%d); strict comparison requires non-zero image size", w, h)
 	}
 	// 幅・高さのどちらかが上限を超えたら、maskRegions の RGBA コピーや
 	// pixelmatch の差分画像による追加確保の前に修復可能なエラーとして弾く
 	// (ensureSameSize 済みのため両画像の寸法は同一)。
 	if err := dimensionLimitError("image", w, h); err != nil {
-		return 0, 0, 0, "", nil, imageSize, nil, 0, nil, err
+		return 0, 0, 0, "", nil, imageSize, nil, 0, nil, nil, err
 	}
 	totalPixels := w * h
 
 	// 除外領域 (ignore_region) を両画像とも白でマスクしてから比較する。
 	// 画像矩形と全く交差しない領域は何もマスクされないため、"x,y,w,h" 形式の
 	// 文字列リストとして検出し、応答で警告できるよう呼び出し側へ返す。
+	// 一部だけ画像外へはみ出す領域も同じ形式で別リストとして返す (Issue #1059)。
 	// 同一寸法の両画像には同じ面積がマスクされるため、被覆面積は A 側の値を使う。
-	var outOfBounds []string
+	var outOfBounds, partiallyOutOfBounds []string
 	maskedArea := 0
 	if len(ignoreRegions) > 0 {
-		var oobA, oobB []string
-		normA, oobA, maskedArea = maskRegions(normA, ignoreRegions)
-		normB, oobB, _ = maskRegions(normB, ignoreRegions)
+		var oobA, oobB, partialA, partialB []string
+		normA, oobA, partialA, maskedArea = maskRegions(normA, ignoreRegions)
+		normB, oobB, partialB, _ = maskRegions(normB, ignoreRegions)
 		outOfBounds = mergeOutOfBoundsRegions(oobA, oobB)
+		partiallyOutOfBounds = mergeOutOfBoundsRegions(partialA, partialB)
 	}
 
 	opts := []pixelmatch.MatchOption{
@@ -303,7 +307,7 @@ func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff,
 
 	diffCount, err := pixelmatch.MatchPixel(normA, normB, opts...)
 	if err != nil {
-		return 0, 0, 0, "", nil, imageSize, nil, 0, nil, fmt.Errorf("pixelmatch error: %w", err)
+		return 0, 0, 0, "", nil, imageSize, nil, 0, nil, nil, fmt.Errorf("pixelmatch error: %w", err)
 	}
 
 	matchRate := float64(totalPixels-diffCount) / float64(totalPixels) * 100.0
@@ -336,16 +340,16 @@ func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff,
 	}
 
 	if !generateDiff {
-		return matchRate, totalPixels, diffCount, "", outOfBounds, imageSize, regions, regionsTotal, warnings, nil
+		return matchRate, totalPixels, diffCount, "", outOfBounds, imageSize, regions, regionsTotal, warnings, partiallyOutOfBounds, nil
 	}
 
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, diffImg); err != nil {
-		return 0, 0, 0, "", nil, imageSize, nil, 0, nil, fmt.Errorf("failed to encode diff PNG: %w", err)
+		return 0, 0, 0, "", nil, imageSize, nil, 0, nil, nil, fmt.Errorf("failed to encode diff PNG: %w", err)
 	}
 	diffDataURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
 
-	return matchRate, totalPixels, diffCount, diffDataURI, outOfBounds, imageSize, regions, regionsTotal, warnings, nil
+	return matchRate, totalPixels, diffCount, diffDataURI, outOfBounds, imageSize, regions, regionsTotal, warnings, partiallyOutOfBounds, nil
 }
 
 // pixelmatchDiffAlpha は pixelmatch 既定の alpha（一致ピクセルを白寄りに薄める係数）。
@@ -501,32 +505,36 @@ func collectDiffRegions(img image.Image) ([]DiffRegion, int) {
 // 不一致セルの bounding box は画像 A のピクセル座標 "x,y,w,h"
 // (ignore_region と同じ書式) として返す。セル bx は画素
 // [bx*W/16, (bx+1)*W/16) に対応する。diffBits==0 なら空文字列。
-func CalculateLayoutSimilarityWithDiff(imgA, imgB image.Image, generateDiff bool, ignoreRegions []Region) (float64, int, string, []string, []string, []DiffCell, string, error) {
+// 最後の []string は、いずれかの画像で矩形と交差するが完全には収まらない
+// ignoreRegions の "x,y,w,h" リスト (Issue #1059)。
+func CalculateLayoutSimilarityWithDiff(imgA, imgB image.Image, generateDiff bool, ignoreRegions []Region) (float64, int, string, []string, []string, []DiffCell, string, []string, error) {
 	// 0次元画像は意味のある比較ができないため明示的なエラーとする。
 	if b := imgA.Bounds(); b.Dx() == 0 || b.Dy() == 0 {
-		return 0, 0, "", nil, nil, nil, "", fmt.Errorf("image A dimensions are zero (%dx%d); perceptual comparison requires non-zero image size", b.Dx(), b.Dy())
+		return 0, 0, "", nil, nil, nil, "", nil, fmt.Errorf("image A dimensions are zero (%dx%d); perceptual comparison requires non-zero image size", b.Dx(), b.Dy())
 	}
 	if b := imgB.Bounds(); b.Dx() == 0 || b.Dy() == 0 {
-		return 0, 0, "", nil, nil, nil, "", fmt.Errorf("image B dimensions are zero (%dx%d); perceptual comparison requires non-zero image size", b.Dx(), b.Dy())
+		return 0, 0, "", nil, nil, nil, "", nil, fmt.Errorf("image B dimensions are zero (%dx%d); perceptual comparison requires non-zero image size", b.Dx(), b.Dy())
 	}
 	// 幅・高さのどちらかが上限を超えたら、maskRegions の RGBA コピーによる
 	// 追加確保の前に修復可能なエラーとして弾く (OOM 防止、Issue #158)。
 	if b := imgA.Bounds(); b.Dx() > maxImageDimension || b.Dy() > maxImageDimension {
-		return 0, 0, "", nil, nil, nil, "", dimensionLimitError("image A", b.Dx(), b.Dy())
+		return 0, 0, "", nil, nil, nil, "", nil, dimensionLimitError("image A", b.Dx(), b.Dy())
 	}
 	if b := imgB.Bounds(); b.Dx() > maxImageDimension || b.Dy() > maxImageDimension {
-		return 0, 0, "", nil, nil, nil, "", dimensionLimitError("image B", b.Dx(), b.Dy())
+		return 0, 0, "", nil, nil, nil, "", nil, dimensionLimitError("image B", b.Dx(), b.Dy())
 	}
 
 	// 除外領域 (ignore_region) を両画像とも白でマスクしてから比較する。
 	// 両画像の寸法は異なり得るため、いずれかの画像で範囲外の領域 (完全には
 	// マスクされない) を "x,y,w,h" 形式の文字列リストとして検出して返す。
-	var outOfBounds []string
+	// いずれかの画像で一部だけはみ出す領域も別リストとして返す (Issue #1059)。
+	var outOfBounds, partiallyOutOfBounds []string
 	if len(ignoreRegions) > 0 {
-		var oobA, oobB []string
-		imgA, oobA, _ = maskRegions(imgA, ignoreRegions)
-		imgB, oobB, _ = maskRegions(imgB, ignoreRegions)
+		var oobA, oobB, partialA, partialB []string
+		imgA, oobA, partialA, _ = maskRegions(imgA, ignoreRegions)
+		imgB, oobB, partialB, _ = maskRegions(imgB, ignoreRegions)
 		outOfBounds = mergeOutOfBoundsRegions(oobA, oobB)
+		partiallyOutOfBounds = mergeOutOfBoundsRegions(partialA, partialB)
 	}
 
 	grayA := resizeTo16x16Gray(imgA)
@@ -607,7 +615,7 @@ func CalculateLayoutSimilarityWithDiff(imgA, imgB image.Image, generateDiff bool
 	if generateDiff {
 		var buf bytes.Buffer
 		if err := png.Encode(&buf, diffImg); err != nil {
-			return 0, 0, "", nil, nil, nil, "", fmt.Errorf("failed to encode diff PNG: %w", err)
+			return 0, 0, "", nil, nil, nil, "", nil, fmt.Errorf("failed to encode diff PNG: %w", err)
 		}
 		diffDataURI = "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
 	}
@@ -630,7 +638,7 @@ func CalculateLayoutSimilarityWithDiff(imgA, imgB image.Image, generateDiff bool
 	}
 
 	similarity := float64(AHashBlocks-diffBits) / float64(AHashBlocks) * 100.0
-	return similarity, diffBits, diffDataURI, outOfBounds, warnings, diffCells, diffRegion, nil
+	return similarity, diffBits, diffDataURI, outOfBounds, warnings, diffCells, diffRegion, partiallyOutOfBounds, nil
 }
 
 // maskRegions returns a copy of img with the given regions filled with white,
@@ -638,14 +646,16 @@ func CalculateLayoutSimilarityWithDiff(imgA, imgB image.Image, generateDiff bool
 // all, formatted as "x,y,w,h" strings. 画像矩形と全く交差しない領域は
 // draw.Draw の自動クリップにより何もマスクされないため、警告対象として検出して
 // 返す。零サイズ領域の入力レベル拒否は parseIgnoreRegions 側の役割である。
-// 3 番目の戻り値は画像矩形にクリップした各領域の面積の合計。領域同士の重なりは
+// 3 番目の戻り値は画像矩形と交差するが完全には収まらない (クリップされて
+// 意図より狭くマスクされた) 領域の同形式のリスト (Issue #1059)。
+// 4 番目の戻り値は画像矩形にクリップした各領域の面積の合計。領域同士の重なりは
 // 二重に数えるため、実際にマスクされた面積の上限値である (Issue #1055)。
-func maskRegions(img image.Image, regions []Region) (image.Image, []string, int) {
+func maskRegions(img image.Image, regions []Region) (image.Image, []string, []string, int) {
 	bounds := img.Bounds()
 	dst := image.NewRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()))
 	draw.Draw(dst, dst.Bounds(), img, bounds.Min, draw.Src)
 	white := &image.Uniform{color.RGBA{255, 255, 255, 255}}
-	var outOfBounds []string
+	var outOfBounds, partiallyOutOfBounds []string
 	maskedArea := 0
 	for _, r := range regions {
 		rect, ok := regionRect(r)
@@ -656,10 +666,13 @@ func maskRegions(img image.Image, regions []Region) (image.Image, []string, int)
 			outOfBounds = append(outOfBounds, fmt.Sprintf("%d,%d,%d,%d", r.X, r.Y, r.W, r.H))
 			continue
 		}
+		if clipped != rect {
+			partiallyOutOfBounds = append(partiallyOutOfBounds, fmt.Sprintf("%d,%d,%d,%d", r.X, r.Y, r.W, r.H))
+		}
 		draw.Draw(dst, rect, white, image.Point{}, draw.Src)
 		maskedArea += clipped.Dx() * clipped.Dy()
 	}
-	return dst, outOfBounds, maskedArea
+	return dst, outOfBounds, partiallyOutOfBounds, maskedArea
 }
 
 // ignoreRegionCoverageWarnRatio は strict 比較で ignore_region の被覆率を警告する
