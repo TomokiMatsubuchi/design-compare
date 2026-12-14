@@ -378,7 +378,7 @@ npm test
 - **版番号:** `package.json` と npm の最新公開版のうち大きい方のパッチを 1 つ上げ、`plugin.yaml`、`.codex-plugin/plugin.json`、各 `marketplace.json` の `plugins[].version`、`main.go` の `version` 定数（`--version` と MCP serverInfo が返す値）も同じ値に揃えます（marketplace 最上位の `version` は形式の版なので更新しません）。
 - **処理順:** 公開が成功してから `chore: release vX.Y.Z [skip ci]` を `main` にコミットし、`vX.Y.Z` タグと GitHub リリースを作成します（レジストリとタグのずれを避けるため）。
 - **リリースノート:** GitHub リリースの本文は「前回の `v*` タグ以降のコミット件名」から `.github/scripts/release-notes.mjs` で組み立てます。件名先頭の `<type>` だけで節を決め、`feat` は「新機能」、`fix` は「不具合修正」、それ以外は「その他」に並べます。件名は書き換えず、前回タグ以降の比較リンク（Full Changelog）を末尾に付けます。リリース用コミット（`chore: release vX.Y.Z [skip ci]`）は本文に入りません。本文は npm へ公開する前に生成するため、生成に失敗したリリースは公開されません。PR のタイトル（squash 後のコミット件名）を `<type> #issue: 内容 (#PR)` の形で書いておくと、そのまま読みやすいノートになります。
-- **必要な設定:** npm の Trusted Publishing（OIDC）。npm 側でリポジトリ `TomokiMatsubuchi/design-compare` とワークフロー `release.yml` を trusted publisher として登録しておいてください。リポジトリシークレット `NPM_TOKEN` は不要です。ワークフロー側には `permissions: id-token: write` が必要で、`.github/workflows/release.yml` に設定済みです。trusted publisher の登録が漏れていると、公開はスキップされず publish ステップがエラーで終了します。`main` に PR 必須のブランチ保護をかけている場合は、`github-actions[bot]` からの直接 push が拒否されるため、リリース用の bypass を許可するか保護の対象外にしてください。
+- **必要な設定:** npm の Trusted Publishing（OIDC）。npm 側でリポジトリ `TomokiMatsubuchi/design-compare` とワークフロー `release.yml` を trusted publisher として登録しておいてください。npm 用のリポジトリシークレットは不要です。ワークフロー側には `permissions: id-token: write` が必要で、`.github/workflows/release.yml` に設定済みです。Trusted Publishing には npm 11.5.1 以降が必要なため、ワークフローは公開前に `npm install -g npm@latest` で npm を更新します。trusted publisher の登録が漏れていると、公開はスキップされず publish ステップがエラーで終了します。`main` に PR 必須のブランチ保護をかけている場合は、`github-actions[bot]` からの直接 push が拒否されるため、リリース用の bypass を許可するか保護の対象外にしてください。
 
 ---
 
