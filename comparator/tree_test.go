@@ -1263,12 +1263,14 @@ func TestLayoutTree_RequiredFieldsValidation(t *testing.T) {
 		figmaJSON string
 		webJSON   string
 		wantSub   []string
+		notSub    []string
 	}{
 		{
 			name:      "figma_missing_w",
 			figmaJSON: `[{"id":"1","name":"Card","x":0,"y":0,"h":50},{"id":"2","name":"Title","x":0,"y":0,"w":100,"h":20}]`,
 			webJSON:   validWeb,
 			wantSub:   []string{"Figma layout node at index 0 is missing required field 'w'"},
+			notSub:    []string{"rename it to"},
 		},
 		{
 			name:      "figma_missing_coords",
@@ -1286,7 +1288,25 @@ func TestLayoutTree_RequiredFieldsValidation(t *testing.T) {
 			name:      "width_height_keys_rejected",
 			figmaJSON: `[{"id":"1","name":"header","x":0,"y":0,"width":1000,"height":100}]`,
 			webJSON:   validWeb,
-			wantSub:   []string{"Figma layout node at index 0 is missing required field 'w'"},
+			wantSub:   []string{"Figma layout node at index 0 is missing required field 'w' (found 'width'; rename it to 'w')"},
+		},
+		{
+			name:      "web_width_height_keys_hint",
+			figmaJSON: validFigma,
+			webJSON:   `[{"selector":"#card","x":0,"y":0,"width":100,"height":50}]`,
+			wantSub:   []string{"Web layout node at index 0 is missing required field 'w' (found 'width'; rename it to 'w')"},
+		},
+		{
+			name:      "web_height_key_hint",
+			figmaJSON: validFigma,
+			webJSON:   `[{"selector":"#card","x":0,"y":0,"w":100,"height":50}]`,
+			wantSub:   []string{"Web layout node at index 0 is missing required field 'h' (found 'height'; rename it to 'h')"},
+		},
+		{
+			name:      "web_id_instead_of_selector_hint",
+			figmaJSON: validFigma,
+			webJSON:   `[{"id":"#card","x":0,"y":0,"w":100,"h":50}]`,
+			wantSub:   []string{"Web layout node at index 0 is missing required field 'selector' (found 'id'; rename it to 'selector')"},
 		},
 		{
 			name:      "figma_empty_id",
@@ -1330,6 +1350,11 @@ func TestLayoutTree_RequiredFieldsValidation(t *testing.T) {
 			for _, sub := range tc.wantSub {
 				if !strings.Contains(got, sub) {
 					t.Errorf("error %q should contain %q", got, sub)
+				}
+			}
+			for _, sub := range tc.notSub {
+				if strings.Contains(got, sub) {
+					t.Errorf("error %q should not contain %q", got, sub)
 				}
 			}
 		})
