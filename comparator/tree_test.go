@@ -212,6 +212,49 @@ func TestLayoutTree_AbsoluteModePairs(t *testing.T) {
 			t.Errorf("Expected absolute-mode detail for the root pair, got details: %v", result.Details)
 		}
 	})
+
+	// Issue #1040: the absolute-mode note must come after mismatch details so
+	// that truncating details with max_details keeps the failure reason.
+	t.Run("note_after_mismatch_so_max_details_keeps_failure", func(t *testing.T) {
+		figmaJSON := `[
+			{"id":"1","name":"header","x":0,"y":0,"w":1000,"h":100},
+			{"id":"2","name":"logo","x":10,"y":10,"w":100,"h":80},
+			{"id":"3","name":"nav","x":600,"y":10,"w":380,"h":80}
+		]`
+		webJSON := `[
+			{"selector":"#header","x":0,"y":0,"w":1000,"h":100},
+			{"selector":".logo","x":10,"y":10,"w":100,"h":80},
+			{"selector":".nav","x":700,"y":10,"w":380,"h":80}
+		]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.AbsoluteModePairs != 3 {
+			t.Errorf("Expected absolute_mode_pairs=3, got %d", result.AbsoluteModePairs)
+		}
+		if len(result.Details) != 5 {
+			t.Fatalf("Expected summary + mismatch + note + 2 matched details, got %v", result.Details)
+		}
+		if !strings.Contains(result.Details[1], "Figma Node 'nav' did not match closest Web element") {
+			t.Errorf("Expected mismatch detail at index 1, got %v", result.Details)
+		}
+		if result.Details[2] != wantNote(3) {
+			t.Errorf("Expected absolute-mode note after the mismatch detail, got %v", result.Details)
+		}
+
+		limited := LimitLayoutTreeDetails(result.Details, 2)
+		if len(limited) != 3 {
+			t.Fatalf("Expected 2 kept details + omit line, got %v", limited)
+		}
+		if limited[1] != result.Details[1] {
+			t.Errorf("Expected max_details=2 to keep the mismatch detail, got %v", limited)
+		}
+		if want := "... and 3 more details omitted (max_details=2)"; limited[2] != want {
+			t.Errorf("Expected omit line %q, got %v", want, limited)
+		}
+	})
 }
 
 // TestLayoutTree_MismatchMessages verifies the mismatch detail messages

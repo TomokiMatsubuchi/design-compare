@@ -548,17 +548,19 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 	summaryDetail := fmt.Sprintf("Matched %d out of %d layout nodes (required pass rate: %.2f%%).", matchedCount, totalCompared, passRate)
 
 	details := []string{summaryDetail}
-	if absoluteModePairs > 0 {
-		details = append(details, fmt.Sprintf("%d pairs were compared in absolute pixel space (no usable parent); tolerance applies to pixel units there; set absolute_tolerance_px to tune it", absoluteModePairs))
-	}
 	canvasOffsetWarning := canvasOffsetWarningMsg(absoluteDiffs)
 	if canvasOffsetWarning != "" {
 		details = append(details, canvasOffsetWarning)
 	}
 	// 不一致と余分なWebノードを一致ペアより先に置く。ノード数が多いページで
 	// "Matched: …" の羅列の後ろに失敗行が埋もれないようにする。
+	// absolute 座標の注記も一致ペアより前に置くが、不一致・余分なWebノードより
+	// 後ろに置くことで、max_details の切り詰め時に注記が失敗行より優先されないようにする。
 	details = append(details, mismatchDetails...)
 	details = append(details, extraWebDetails...)
+	if absoluteModePairs > 0 {
+		details = append(details, fmt.Sprintf("%d pairs were compared in absolute pixel space (no usable parent); tolerance applies to pixel units there; set absolute_tolerance_px to tune it", absoluteModePairs))
+	}
 	details = append(details, LimitMatchedPairDetails(matchedPairDetails, maxMatched)...)
 
 	return &LayoutTreeResult{
