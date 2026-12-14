@@ -85,6 +85,9 @@ type LayoutIntegrityResult struct {
 	// 親参照インデックスは layout_tree と同じく先勝ちのため、2 件目以降は親として
 	// 解決されない。合否（status / issue_count）は変えず、誤入力の気づきだけを与える。
 	DuplicateWebSelectors []string `json:"duplicate_web_selectors,omitempty"`
+	// DuplicateSelectors は DuplicateWebSelectors と同じ接頭辞なし selector 一覧
+	// （duplicate_selectors。layout_tree と同名）。status / issue_count は変えない。
+	DuplicateSelectors []string `json:"duplicate_selectors,omitempty"`
 	// ParentOverflowSkippedZeroGeom は親ノードは入力にあるが w/h が 0 以下のため
 	// parent_overflow をスキップした checkable 子の件数（status は変えない）。
 	ParentOverflowSkippedZeroGeom int `json:"parent_overflow_skipped_zero_geom,omitempty"`
@@ -238,6 +241,7 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 		UnmatchedIgnoreRegions:   unmatchedIgnoreRegions,
 		UnresolvedParentRefs:     unresolvedParentRefs,
 		DuplicateWebSelectors:    duplicateWebSelectors,
+		DuplicateSelectors:       duplicateWebSelectors,
 		ParsedNodes:              totalNodes,
 		SkippedZeroGeometry:      skippedZeroGeometry,
 		SkippedZeroGeometryNodes: skippedZeroGeometry,

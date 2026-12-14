@@ -824,6 +824,12 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		if _, ok := result["duplicate_web_selectors"]; ok {
 			t.Errorf("duplicate_web_selectors should be omitted when empty: %v", result["duplicate_web_selectors"])
 		}
+		if _, ok := result["duplicate_ids"]; ok {
+			t.Errorf("duplicate_ids should be omitted when empty: %v", result["duplicate_ids"])
+		}
+		if _, ok := result["duplicate_selectors"]; ok {
+			t.Errorf("duplicate_selectors should be omitted when empty: %v", result["duplicate_selectors"])
+		}
 	})
 
 	// =================================================================
@@ -864,6 +870,15 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		if !ok || len(webDups) != 1 || webDups[0] != ".item" {
 			t.Errorf("Expected duplicate_web_selectors=[.item], got %v", result["duplicate_web_selectors"])
 		}
+		// Issue #1041: 接頭辞なし一覧 duplicate_ids / duplicate_selectors。
+		dupIDs, ok := result["duplicate_ids"].([]interface{})
+		if !ok || len(dupIDs) != 1 || dupIDs[0] != "1" {
+			t.Errorf("Expected duplicate_ids=[1], got %v", result["duplicate_ids"])
+		}
+		dupSels, ok := result["duplicate_selectors"].([]interface{})
+		if !ok || len(dupSels) != 1 || dupSels[0] != ".item" {
+			t.Errorf("Expected duplicate_selectors=[.item], got %v", result["duplicate_selectors"])
+		}
 	})
 
 	// Issue #790: layout_integrity でも重複 selector を duplicate_web_selectors
@@ -894,6 +909,11 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		if !ok || len(webDups) != 1 || webDups[0] != ".card" {
 			t.Errorf("Expected duplicate_web_selectors=[.card], got %v", result["duplicate_web_selectors"])
 		}
+		// Issue #1041: layout_integrity でも duplicate_selectors を返す。
+		dupSels, ok := result["duplicate_selectors"].([]interface{})
+		if !ok || len(dupSels) != 1 || dupSels[0] != ".card" {
+			t.Errorf("Expected duplicate_selectors=[.card], got %v", result["duplicate_selectors"])
+		}
 
 		// 重複がない入力ではフィールド自体を返さない。
 		uniqueReq := mcp.CallToolRequest{
@@ -912,6 +932,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		json.Unmarshal([]byte(uniqueRes.Content[0].(mcp.TextContent).Text), &uniqueResult)
 		if _, ok := uniqueResult["duplicate_web_selectors"]; ok {
 			t.Errorf("duplicate_web_selectors should be omitted when empty: %v", uniqueResult["duplicate_web_selectors"])
+		}
+		if _, ok := uniqueResult["duplicate_selectors"]; ok {
+			t.Errorf("duplicate_selectors should be omitted when empty: %v", uniqueResult["duplicate_selectors"])
 		}
 	})
 

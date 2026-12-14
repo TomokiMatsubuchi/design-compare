@@ -1048,6 +1048,13 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		if len(treeResult.DuplicateWebSelectors) > 0 {
 			responseMap["duplicate_web_selectors"] = treeResult.DuplicateWebSelectors
 		}
+		// 接頭辞なしの重複キー一覧（Issue #1041）。status / match_rate は変えず、非空時のみ。
+		if len(treeResult.DuplicateIDs) > 0 {
+			responseMap["duplicate_ids"] = treeResult.DuplicateIDs
+		}
+		if len(treeResult.DuplicateSelectors) > 0 {
+			responseMap["duplicate_selectors"] = treeResult.DuplicateSelectors
+		}
 
 	case "perceptual":
 		// =================================================================
@@ -1499,6 +1506,10 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		// status / issue_count は変えない。非空時のみ返す。
 		if len(integrityResult.DuplicateWebSelectors) > 0 {
 			responseMap["duplicate_web_selectors"] = integrityResult.DuplicateWebSelectors
+		}
+		// 接頭辞なしの重複 selector 一覧（Issue #1041）。layout_tree と同名で、非空時のみ。
+		if len(integrityResult.DuplicateSelectors) > 0 {
+			responseMap["duplicate_selectors"] = integrityResult.DuplicateSelectors
 		}
 		// 親の w/h が 0 以下のため parent_overflow をスキップした件数。
 		// status は変えず可視化のみ (Issue #435)。

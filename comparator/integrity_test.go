@@ -1091,6 +1091,13 @@ func TestLayoutIntegrity_DuplicateWebSelectors(t *testing.T) {
 		if len(unique.DuplicateWebSelectors) != 0 {
 			t.Errorf("Expected no duplicate_web_selectors for unique selectors, got %v", unique.DuplicateWebSelectors)
 		}
+		// Issue #1041: duplicate_selectors は duplicate_web_selectors と同じ内容。
+		if len(dup.DuplicateSelectors) != 1 || dup.DuplicateSelectors[0] != ".card" {
+			t.Errorf("Expected duplicate_selectors=[.card], got %v", dup.DuplicateSelectors)
+		}
+		if len(unique.DuplicateSelectors) != 0 {
+			t.Errorf("Expected no duplicate_selectors for unique selectors, got %v", unique.DuplicateSelectors)
+		}
 		if dup.Status != unique.Status || dup.IssueCount != unique.IssueCount {
 			t.Errorf("Expected status / issue_count unchanged (dup=%s/%d unique=%s/%d)",
 				dup.Status, dup.IssueCount, unique.Status, unique.IssueCount)

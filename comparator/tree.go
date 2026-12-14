@@ -88,7 +88,12 @@ type LayoutTreeResult struct {
 	UnresolvedParentRefs   []string         `json:"unresolved_parent_refs,omitempty"`
 	DuplicateIdentifiers   []string         `json:"duplicate_node_identifiers,omitempty"`
 	DuplicateWebSelectors  []string         `json:"duplicate_web_selectors,omitempty"`
-	AbsoluteModePairs      int              `json:"absolute_mode_pairs"`
+	// DuplicateIDs は DuplicateIdentifiers の Figma 側を接頭辞なしで返す
+	// （duplicate_ids）。DuplicateSelectors は DuplicateWebSelectors と同じ
+	// 接頭辞なし selector 一覧（duplicate_selectors）。いずれも合否・親解決は変えない。
+	DuplicateIDs       []string `json:"duplicate_ids,omitempty"`
+	DuplicateSelectors []string `json:"duplicate_selectors,omitempty"`
+	AbsoluteModePairs  int      `json:"absolute_mode_pairs"`
 }
 
 const zeroGeometryWarningMsgFigma = `Most Figma nodes have zero width/height; check the layout JSON keys are {"id","name","x","y","w","h","parent"}`
@@ -115,6 +120,8 @@ const zeroGeometryWarningMsgWeb = `Most Web nodes have zero width/height; check 
 // 変えない）だが、DuplicateWebSelectors に接頭辞なしの selector を初出順で返す。
 // DuplicateIdentifiers（Figma: '…' / Web: '…' 形式）と対象は同じで、mismatched_pairs の
 // web_selector と文字列加工なしに突き合わせられる形がこちら。
+// DuplicateIDs / DuplicateSelectors はそれぞれ接頭辞なしの Figma id / Web selector
+// 一覧（duplicate_ids / duplicate_selectors）で、対象・順序は上記と一致する。
 // absoluteTolerancePx は、親が無い（または親の幅・高さが 0 の）ために生 px 空間で
 // 比較されたペアにだけ適用する L2 距離の許容差（単位 px）。相対比率で比較された
 // ペアには従来どおり tolerance（0.0–1.0 の比率）を使う。範囲検証は呼び出し元
@@ -188,6 +195,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 	// 合否・座標解決は変えず、unresolved_parent_refs と同種の誤用検出。
 	duplicateIdentifiers := collectDuplicateIdentifiers(fNodes, wNodes)
 	duplicateWebSelectors := collectDuplicateWebSelectors(wNodes)
+	duplicateIDs := collectDuplicateFigmaIDs(fNodes)
 
 	// フィルタ後に片側が空でも、元から空だった側と全件除外を取り違えないよう
 	// ignore_nodes / ignore_region 適用前の件数を残す。
@@ -324,6 +332,8 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 				UnresolvedParentRefs:   unresolvedParentRefs,
 				DuplicateIdentifiers:   duplicateIdentifiers,
 				DuplicateWebSelectors:  duplicateWebSelectors,
+				DuplicateIDs:           duplicateIDs,
+				DuplicateSelectors:     duplicateWebSelectors,
 			}, nil
 		}
 		// 両側とも元から非空で、ignore により比較対象が無くなった場合のみ
@@ -350,6 +360,8 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 				UnresolvedParentRefs:   unresolvedParentRefs,
 				DuplicateIdentifiers:   duplicateIdentifiers,
 				DuplicateWebSelectors:  duplicateWebSelectors,
+				DuplicateIDs:           duplicateIDs,
+				DuplicateSelectors:     duplicateWebSelectors,
 			}, nil
 		}
 	}
@@ -583,6 +595,8 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 		UnresolvedParentRefs:   unresolvedParentRefs,
 		DuplicateIdentifiers:   duplicateIdentifiers,
 		DuplicateWebSelectors:  duplicateWebSelectors,
+		DuplicateIDs:           duplicateIDs,
+		DuplicateSelectors:     duplicateWebSelectors,
 		AbsoluteModePairs:      absoluteModePairs,
 	}, nil
 }
@@ -978,17 +992,23 @@ func getWebParent(node WebNode, bySelector map[string]*WebNode) *WebNode {
 // unresolved_parent_refs と同種の誤入力通知に使う。同一ラベルは先勝ちで 1 回だけ出す。
 func collectDuplicateIdentifiers(fNodes []FigmaNode, wNodes []WebNode) []string {
 	var refs []string
-	figmaIDs := make([]string, 0, len(fNodes))
-	for _, fn := range fNodes {
-		figmaIDs = append(figmaIDs, fn.ID)
-	}
-	for _, id := range duplicateValues(figmaIDs) {
+	for _, id := range collectDuplicateFigmaIDs(fNodes) {
 		refs = append(refs, fmt.Sprintf("Figma: '%s'", id))
 	}
 	for _, selector := range collectDuplicateWebSelectors(wNodes) {
 		refs = append(refs, fmt.Sprintf("Web: '%s'", selector))
 	}
 	return refs
+}
+
+// collectDuplicateFigmaIDs は 2 回以上現れた Figma id を接頭辞なしで
+// 初出順に返す（重複は 1 回だけ）。collectDuplicateWebSelectors と対になる。
+func collectDuplicateFigmaIDs(nodes []FigmaNode) []string {
+	ids := make([]string, 0, len(nodes))
+	for _, fn := range nodes {
+		ids = append(ids, fn.ID)
+	}
+	return duplicateValues(ids)
 }
 
 // collectDuplicateWebSelectors は 2 回以上現れた Web selector を接頭辞なしで
