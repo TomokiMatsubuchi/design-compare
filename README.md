@@ -181,7 +181,7 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 ]
 ```
 
-`parent` を持つノードは「親の BoundingBox に対する相対的な位置・サイズ（比率 0–1）」で比較され、レスポンシブなスケール差が吸収されます。親を持たないノード（および幅・高さが 0 の親を持つノード、解決できない `parent`）は絶対座標のまま比較され、比較ペアの片側でも絶対座標なら両側を生ピクセルにそろえます。このとき比率の `threshold`（0.0–1.0、既定 0.15）ではなく **px 差分** に対して `absolute_tolerance_px`（0 以上、単位 px）が適用されます。`absolute_tolerance_px` 未指定時は `threshold` の値を px として使うため、既定の組み合わせでは 0.15px で従来どおり判定されます（親なしの最小構成で数 px のズレを許容したい場合は `absolute_tolerance_px` を明示してください）。実比較されたペアのうち絶対座標空間で比較された件数は応答の `absolute_mode_pairs` に入り、`details` にも 1 行注記されます。`parent` が空でないのに解決できない参照、および自己参照（`parent` がそのノード自身）は `status` を変えず `unresolved_parent_refs`（例: `Figma: '999'` / `Web: '.foo'`）として応答されます（`unmatched_ignores` と同様の誤用検出）。同一 Figma `id` / Web `selector` が複数ある場合も `status` / `match_rate` は変えず、親参照は先勝ちのまま `duplicate_node_identifiers`（例: `Figma: '1:23'` / `Web: '.item'`）で通知します。Web `selector` の重複は接頭辞なしの一覧 `duplicate_web_selectors`（例: `[".item"]`）でも返します。
+`parent` を持つノードは「親の BoundingBox に対する相対的な位置・サイズ（比率 0–1）」で比較され、レスポンシブなスケール差が吸収されます。親を持たないノード（および幅・高さが 0 の親を持つノード、解決できない `parent`）は絶対座標のまま比較され、比較ペアの片側でも絶対座標なら両側を生ピクセルにそろえます。このとき比率の `threshold`（0.0–1.0、既定 0.15）ではなく **px 差分** に対して `absolute_tolerance_px`（0 以上、単位 px）が適用されます。`absolute_tolerance_px` 未指定時は `threshold` の値を px として使うため、既定の組み合わせでは 0.15px で従来どおり判定されます（親なしの最小構成で数 px のズレを許容したい場合は `absolute_tolerance_px` を明示してください）。実比較されたペアのうち絶対座標空間で比較された件数は応答の `absolute_mode_pairs` に、その Figma ノード名は `absolute_mode_nodes` に入り、`details` にも 1 行注記されます。`parent` が空でないのに解決できない参照、および自己参照（`parent` がそのノード自身）は `status` を変えず `unresolved_parent_refs`（例: `Figma: '999'` / `Web: '.foo'`）として応答されます（`unmatched_ignores` と同様の誤用検出）。同一 Figma `id` / Web `selector` が複数ある場合も `status` / `match_rate` は変えず、親参照は先勝ちのまま `duplicate_node_identifiers`（例: `Figma: '1:23'` / `Web: '.item'`）で通知します。Web `selector` の重複は接頭辞なしの一覧 `duplicate_web_selectors`（例: `[".item"]`）でも返します。
 
 `id` / `name`（Figma）と `selector`（Web）は空文字を拒否します。`x` / `y` / `w` / `h` はキー欠落を拒否します（明示的な `0` は許可）。欠落や空識別子はツール実行エラーになり、メッセージにノードインデックスとフィールド名が含まれます（例: `Figma layout node at index 1 is missing required field 'w'`）。
 
@@ -229,6 +229,7 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 | `count_extra_web` | boolean | ○ | 余分な Web ノードを一致率の分母に加算したか（未指定時は既定 `false`）。 |
 | `extra_web_count` | number | ○ | どの Figma ノードにもマッチしなかった Web ノード数（不一致ペアの相手側は含まない）。 |
 | `absolute_mode_pairs` | number | ○ | 実比較ペアのうち絶対座標（生 px）空間で比較された件数。この件数では比率の `threshold` ではなく `absolute_tolerance_px` が px に対して適用される。 |
+| `absolute_mode_nodes` | string[] | 非空時のみ | 絶対座標（生 px）空間で比較した Figma ノード名。件数は `absolute_mode_pairs` と一致する。`parent` の付け忘れやサイズ 0 の親を探す手がかりに使う。 |
 | `unmatched_ignores` | string[] | 非空時のみ | `ignore_nodes` のうちどのノードにも一致しなかったエントリ。 |
 | `unmatched_ignore_regions` | string[] | 非空時のみ | どのノード中心とも重ならない `ignore_region`。 |
 | `extra_web_nodes` | string[] | 非空時のみ | 余分な Web ノードのセレクタ。`max_details` > 0 のときは先頭からその件数までに切り詰め（`extra_web_count` は実件数のまま）。 |

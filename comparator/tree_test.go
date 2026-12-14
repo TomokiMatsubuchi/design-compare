@@ -171,6 +171,9 @@ func TestLayoutTree_AbsoluteModePairs(t *testing.T) {
 		if result.AbsoluteModePairs != 2 {
 			t.Errorf("Expected absolute_mode_pairs=2 for parentless nodes, got %d", result.AbsoluteModePairs)
 		}
+		if want := []string{"root", "hero"}; !stringSlicesEqual(result.AbsoluteModeNodes, want) {
+			t.Errorf("Expected absolute_mode_nodes=%v, got %v", want, result.AbsoluteModeNodes)
+		}
 		if result.TotalNodes != 2 {
 			t.Errorf("Expected 2 compared pairs, got total=%d", result.TotalNodes)
 		}
@@ -201,6 +204,9 @@ func TestLayoutTree_AbsoluteModePairs(t *testing.T) {
 		}
 		if result.AbsoluteModePairs != 1 {
 			t.Errorf("Expected absolute_mode_pairs=1 (root only), got %d", result.AbsoluteModePairs)
+		}
+		if want := []string{"root"}; !stringSlicesEqual(result.AbsoluteModeNodes, want) {
+			t.Errorf("Expected absolute_mode_nodes=%v (hero is relative), got %v", want, result.AbsoluteModeNodes)
 		}
 		var found bool
 		for _, d := range result.Details {
@@ -233,6 +239,9 @@ func TestLayoutTree_AbsoluteModePairs(t *testing.T) {
 		}
 		if result.AbsoluteModePairs != 3 {
 			t.Errorf("Expected absolute_mode_pairs=3, got %d", result.AbsoluteModePairs)
+		}
+		if want := []string{"header", "logo", "nav"}; !stringSlicesEqual(result.AbsoluteModeNodes, want) {
+			t.Errorf("Expected absolute_mode_nodes=%v (mismatched pair included), got %v", want, result.AbsoluteModeNodes)
 		}
 		if len(result.Details) != 5 {
 			t.Fatalf("Expected summary + mismatch + note + 2 matched details, got %v", result.Details)

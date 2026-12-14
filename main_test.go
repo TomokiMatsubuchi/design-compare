@@ -1291,6 +1291,35 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		if got := result1["absolute_mode_pairs"]; got != float64(1) {
 			t.Errorf("Expected absolute_mode_pairs=1, got %v", got)
 		}
+		// absolute_mode_pairs の内訳として、絶対座標で比較した Figma ノード名を返す
+		if nodes, ok := result1["absolute_mode_nodes"].([]interface{}); !ok || len(nodes) != 1 || nodes[0] != "child" {
+			t.Errorf("Expected absolute_mode_nodes=[child], got %v", result1["absolute_mode_nodes"])
+		}
+
+		// 絶対座標比較が 0 件なら absolute_mode_nodes は省略する（ルートを除外して相対比較のみにする）
+		reqRel := mcp.CallToolRequest{
+			Params: mcp.CallToolParams{
+				Arguments: map[string]any{
+					"mode":         "layout_tree",
+					"figma_layout": `[{"id": "1", "name": "wrapper", "x": 0, "y": 0, "w": 500, "h": 500}, {"id": "2", "name": "child", "x": 100, "y": 100, "w": 50, "h": 50, "parent": "1"}]`,
+					"web_layout":   webNormalParent,
+					"threshold":    0.15,
+					"ignore_nodes": "wrapper,#wrapper",
+				},
+			},
+		}
+		resRel, err := compareDesignHandler(context.Background(), reqRel)
+		if err != nil {
+			t.Fatalf("handler failed: %v", err)
+		}
+		var resultRel map[string]interface{}
+		json.Unmarshal([]byte(resRel.Content[0].(mcp.TextContent).Text), &resultRel)
+		if got := resultRel["absolute_mode_pairs"]; got != float64(0) {
+			t.Errorf("Expected absolute_mode_pairs=0 with only relative pairs, got %v (details=%v)", got, resultRel["details"])
+		}
+		if _, ok := resultRel["absolute_mode_nodes"]; ok {
+			t.Errorf("Expected no absolute_mode_nodes when absolute_mode_pairs=0, got %v", resultRel["absolute_mode_nodes"])
+		}
 
 		// ケース2: 同じ構成だが絶対座標が実際に異なる場合は不一致のまま
 		// （対称化によって誤一致が生まれないことの保証）
