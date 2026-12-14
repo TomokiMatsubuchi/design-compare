@@ -94,6 +94,9 @@ type LayoutTreeResult struct {
 	DuplicateIDs       []string `json:"duplicate_ids,omitempty"`
 	DuplicateSelectors []string `json:"duplicate_selectors,omitempty"`
 	AbsoluteModePairs  int      `json:"absolute_mode_pairs"`
+	// AbsoluteModeNodes は絶対座標（生 px）空間で比較した Figma ノード名。
+	// 件数は AbsoluteModePairs と一致する。
+	AbsoluteModeNodes []string `json:"absolute_mode_nodes,omitempty"`
 }
 
 const zeroGeometryWarningMsgFigma = `Most Figma nodes have zero width/height; check the layout JSON keys are {"id","name","x","y","w","h","parent"}`
@@ -370,6 +373,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 	var matchedCount int
 	var totalCompared int
 	var absoluteModePairs int
+	var absoluteModeNodes []string
 	var matchedPairDetails []string
 	var matchedPairs []MatchedPair
 	var mismatchDetails []string
@@ -443,6 +447,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 
 		if bestMatchIdx >= 0 && bestAbs {
 			absoluteModePairs++
+			absoluteModeNodes = append(absoluteModeNodes, fn.Name)
 		}
 
 		// 絶対座標（生 px）で比較したペアには px 許容差を、比率で比較したペアには
@@ -598,6 +603,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 		DuplicateIDs:           duplicateIDs,
 		DuplicateSelectors:     duplicateWebSelectors,
 		AbsoluteModePairs:      absoluteModePairs,
+		AbsoluteModeNodes:      absoluteModeNodes,
 	}, nil
 }
 

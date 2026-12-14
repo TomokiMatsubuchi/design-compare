@@ -999,6 +999,10 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		if len(treeResult.UnmatchedIgnoreRegions) > 0 {
 			responseMap["unmatched_ignore_regions"] = treeResult.UnmatchedIgnoreRegions
 		}
+		// 絶対座標（生 px）で比較した Figma ノード名（absolute_mode_pairs の内訳）。非空時のみ返す。
+		if len(treeResult.AbsoluteModeNodes) > 0 {
+			responseMap["absolute_mode_nodes"] = treeResult.AbsoluteModeNodes
+		}
 		// どの Figma ノードにもマッチしなかった余分な Web ノード（実装側の過剰要素）を
 		// 文字列パースなしで扱えるよう、セレクタを構造化フィールドでも返す（0件時は省略）。
 		// extra_web_count は実件数のまま。切り詰め時は extra_web_nodes_omitted を付ける。
