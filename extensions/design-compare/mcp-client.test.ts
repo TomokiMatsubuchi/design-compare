@@ -16,7 +16,7 @@ import { dirname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
-import { callCompareDesign, toToolResult } from "./mcp-client.ts";
+import { buildFailureResult, callCompareDesign, toToolResult } from "./mcp-client.ts";
 
 const repoDir = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const realBinary = join(repoDir, "design-compare");
@@ -583,6 +583,52 @@ test("toToolResult: forwards image blocks and keeps errors text-only", () => {
   });
   assert.deepEqual(onError.content, [{ type: "text", text: "Error: boom" }]);
   assert.equal(onError.details.error, "tool_error");
+});
+
+test("buildFailureResult: states the build failure detail and the Go 1.26 remedy", () => {
+  const detail = "go build failed (exit 1): go.mod requires go >= 1.26";
+  const result = buildFailureResult(detail);
+
+  assert.equal(result.content.length, 1);
+  const block = result.content[0];
+  assert.equal(block?.type, "text");
+  if (block?.type === "text") {
+    assert.ok(block.text.includes(detail), "result must state the build failure reason");
+    assert.ok(block.text.includes("Go 1.26"), "result must state the required Go version");
+    assert.ok(
+      block.text.includes("go build -o design-compare ."),
+      "result must state the manual build command",
+    );
+  }
+  assert.equal(result.details.error, "build_failed");
+});
+
+// Importing ./index.ts needs the peer dependencies, so pin the wiring by
+// source text: the build-failure branch must delegate to
+// buildFailureResult, and compare_design must be registered exactly once
+// (not skipped when the build fails). Same approach as the other
+// index.ts source-text tests above.
+test("index.ts registers compare_design once and returns buildFailureResult on build failure", () => {
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "index.ts"), "utf-8");
+
+  assert.equal(countOccurrences(source, "pi.registerTool({"), 1, "compare_design must be registered exactly once");
+  assert.ok(
+    source.includes("return buildFailureResult(buildFailureDetail);"),
+    "execute must return the build failure result instead of calling the binary",
+  );
+  // Registration must not be conditional on build success: it has to come
+  // after the try/catch that records the failure, with no early return in
+  // between, and both failure branches must record a detail.
+  const registerAt = source.indexOf("pi.registerTool({");
+  const catchAt = source.indexOf("catch (error)");
+  assert.ok(catchAt >= 0 && catchAt < registerAt, "registerTool must follow the build try/catch");
+  assert.ok(!source.slice(catchAt, registerAt).includes("return;"), "no early return may skip registerTool");
+  assert.ok(source.includes("buildFailureDetail = `${reason}"), "non-zero/timeout builds must record a detail");
+  assert.ok(source.includes("buildFailureDetail = `go build failed: ${message}`"), "exec exceptions must record a detail");
+  assert.ok(
+    source.indexOf("return buildFailureResult(buildFailureDetail);") < source.indexOf("await callCompareDesign("),
+    "execute must check the build failure before calling the binary",
+  );
 });
 
 test("toToolResult: exposes structuredContent as details.result", () => {
