@@ -14,7 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { callCompareDesign, toToolResult } from "./mcp-client.ts";
+import { buildFailureResult, callCompareDesign, toToolResult } from "./mcp-client.ts";
 
 // Pi may load an installed package through a symlink. Resolve the physical path
 // before locating the repository root and its Go binary.
@@ -32,7 +32,7 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
   // A failed build must not skip registerTool: if compare_design is never
   // registered, the model cannot tell a missing Go toolchain from a missing
   // tool. Register it anyway and report the build failure from execute.
-  let buildFailure: string | undefined;
+  let buildFailureDetail: string | undefined;
   try {
     const build = await pi.exec("go", ["build", "-o", "design-compare", "."], {
       cwd: repoDir,
@@ -43,12 +43,12 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
         ? `go build timed out after ${BUILD_TIMEOUT_MS}ms (killed)`
         : `go build failed (exit ${build.code})`;
       const stderr = build.stderr.trim();
-      buildFailure = `design-compare is unavailable: ${reason}${stderr ? `: ${stderr}` : ""}`;
+      buildFailureDetail = `${reason}${stderr ? `: ${stderr}` : ""}`;
       console.warn(`[design-compare] could not build ${binaryPath} (${reason})\n${stderr}`);
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    buildFailure = `design-compare is unavailable: go build failed: ${message}`;
+    buildFailureDetail = `go build failed: ${message}`;
     console.warn(`[design-compare] could not build ${binaryPath} (${message})`);
   }
 
@@ -226,11 +226,8 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
     }),
     executionMode: "parallel",
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-      if (buildFailure !== undefined) {
-        return {
-          content: [{ type: "text", text: buildFailure }],
-          details: { error: "build_failed" },
-        };
+      if (buildFailureDetail !== undefined) {
+        return buildFailureResult(buildFailureDetail);
       }
       // Drop unset optionals so the Go server applies its own defaults.
       const args = Object.fromEntries(Object.entries(params).filter(([, value]) => value !== undefined));

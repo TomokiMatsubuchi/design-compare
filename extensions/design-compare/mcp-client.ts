@@ -73,6 +73,27 @@ export function toToolResult(result: McpCallResult): ToolResult {
   return { content, details };
 }
 
+/**
+ * Tool result returned when the Go binary could not be built at extension
+ * load time. The failure detail names the cause (missing/outdated toolchain,
+ * build error, or timeout); the remedy tells the user how to recover instead
+ * of leaving the model with a silently missing tool.
+ */
+export function buildFailureResult(detail: string): ToolResult {
+  return {
+    content: [
+      {
+        type: "text",
+        text:
+          `design-compare is unavailable: ${detail}\n` +
+          "Remedy: install Go 1.26 or newer, then run `go build -o design-compare .` " +
+          "in the repository root and reload the extension.",
+      },
+    ],
+    details: { error: "build_failed" },
+  };
+}
+
 interface JsonRpcMessage {
   id?: number;
   result?: McpCallResult;
