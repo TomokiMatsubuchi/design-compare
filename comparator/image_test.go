@@ -13,6 +13,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -567,8 +568,9 @@ func TestRunPixelMatch_UniformImageWarnings(t *testing.T) {
 		if diffCount != 0 {
 			t.Errorf("Expected diffCount=0 after full-image ignore_region, got %d", diffCount)
 		}
-		if len(warnings) != 1 || warnings[0] != degenerateStrictUniformWarning {
-			t.Errorf("Expected uniform warning after over-broad ignore_region, got %v", warnings)
+		wantCoverage := ignoreRegionCoverageWarning(400, 400)
+		if len(warnings) != 2 || warnings[0] != degenerateStrictUniformWarning || warnings[1] != wantCoverage {
+			t.Errorf("Expected uniform and coverage warnings after over-broad ignore_region, got %v", warnings)
 		}
 	})
 
@@ -589,6 +591,52 @@ func TestRunPixelMatch_UniformImageWarnings(t *testing.T) {
 			t.Errorf("Expected no warnings for non-uniform pair, got %v", warnings)
 		}
 	})
+}
+
+// TestRunPixelMatch_IgnoreRegionCoverageWarning は ignore_region の被覆面積合計が
+// 画像の 50% 以上のとき、非一様な同一ペアの success でも warnings で通知することを
+// 検証する (Issue #1055)。
+func TestRunPixelMatch_IgnoreRegionCoverageWarning(t *testing.T) {
+	white := color.RGBA{255, 255, 255, 255}
+	black := color.RGBA{0, 0, 0, 255}
+	// 20x20 の左半分白・右半分黒。どの行も非一様なので、マスクの残りが 1 行でも
+	// 単色警告 (degenerateStrictUniformWarning) は出ない。
+	img := image.NewRGBA(image.Rect(0, 0, 20, 20))
+	draw.Draw(img, image.Rect(0, 0, 10, 20), &image.Uniform{white}, image.Point{}, draw.Src)
+	draw.Draw(img, image.Rect(10, 0, 20, 20), &image.Uniform{black}, image.Point{}, draw.Src)
+	pngBytes := encodePNGBytes(t, img)
+
+	cases := []struct {
+		name    string
+		regions []Region
+		want    []string
+	}{
+		{"covers_90_percent_warns", []Region{{X: 0, Y: 0, W: 20, H: 18}},
+			[]string{"ignore_region masks up to about 90% of the image (upper bound: overlapping regions are counted twice); the remaining pixels may not prove layout fidelity"}},
+		{"exactly_50_percent_warns", []Region{{X: 0, Y: 0, W: 20, H: 10}},
+			[]string{"ignore_region masks up to about 50% of the image (upper bound: overlapping regions are counted twice); the remaining pixels may not prove layout fidelity"}},
+		{"just_below_50_percent_no_warning", []Region{{X: 0, Y: 0, W: 20, H: 9}, {X: 0, Y: 9, W: 19, H: 1}}, nil},
+		{"small_region_no_warning", []Region{{X: 0, Y: 0, W: 5, H: 5}}, nil},
+		{"clipped_to_image_area", []Region{{X: 0, Y: 10, W: 20, H: 1000}},
+			[]string{"ignore_region masks up to about 50% of the image (upper bound: overlapping regions are counted twice); the remaining pixels may not prove layout fidelity"}},
+		{"overlap_counted_twice_capped_at_100", []Region{{X: 0, Y: 0, W: 20, H: 19}, {X: 0, Y: 0, W: 20, H: 19}},
+			[]string{"ignore_region masks up to about 100% of the image (upper bound: overlapping regions are counted twice); the remaining pixels may not prove layout fidelity"}},
+		{"out_of_bounds_not_counted", []Region{{X: 100, Y: 100, W: 50, H: 50}}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			matchRate, _, diffCount, _, _, _, _, _, warnings, err := RunPixelMatch(pngBytes, pngBytes, 0.1, false, false, tc.regions)
+			if err != nil {
+				t.Fatalf("RunPixelMatch failed: %v", err)
+			}
+			if diffCount != 0 || matchRate != 100 {
+				t.Errorf("Expected diffCount=0 matchRate=100 (status/match_rate unchanged), got diffCount=%d matchRate=%v", diffCount, matchRate)
+			}
+			if !reflect.DeepEqual(warnings, tc.want) {
+				t.Errorf("warnings = %q, want %q", warnings, tc.want)
+			}
+		})
+	}
 }
 
 // TestCalculateLayoutSimilarityWithDiff_IgnoreRegionOutOfBounds verifies the
