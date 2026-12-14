@@ -709,8 +709,17 @@ func parseWebLayoutNodes(webJSON string) ([]WebNode, error) {
 	return nodes, nil
 }
 
+// layoutRequiredKeyAliases は必須キー -> 代替キー の対応表。
+// DOM 抽出で頻出する取り違えだけを案内するため、未知のキーは推測しない。
+var layoutRequiredKeyAliases = map[string]string{
+	"w":        "width",
+	"h":        "height",
+	"selector": "id",
+}
+
 // validateRequiredLayoutKeys はノード object に必須キーが存在するかを確認する。
 // 値の妥当性（空文字・負のサイズ等）は呼び出し元で別途検証する。
+// 必須キーが無いとき代替キーが存在すれば、既存文面を変えずにリネームのヒントを追記する。
 func validateRequiredLayoutKeys(raw json.RawMessage, side string, index int, keys []string) error {
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &obj); err != nil {
@@ -719,6 +728,11 @@ func validateRequiredLayoutKeys(raw json.RawMessage, side string, index int, key
 	}
 	for _, key := range keys {
 		if _, ok := obj[key]; !ok {
+			if alias, ok := layoutRequiredKeyAliases[key]; ok {
+				if _, found := obj[alias]; found {
+					return fmt.Errorf("%s layout node at index %d is missing required field '%s' (found '%s'; rename it to '%s')", side, index, key, alias, key)
+				}
+			}
 			return fmt.Errorf("%s layout node at index %d is missing required field '%s'", side, index, key)
 		}
 	}
