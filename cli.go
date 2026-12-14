@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 
+	"design-compare/comparator"
+
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
@@ -86,9 +88,11 @@ func runCLIWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
-	// --image-a-base64 / --image-b-base64 の "-" は標準入力から読む
-	// (大きな base64 をシェル引数で渡すと execve の引数長上限に当たるため)。
-	if err := resolveStdinBase64Flags(toolArgs, stdin); err != nil {
+	// 値が "-" のフラグ (--image-a / --image-b / --image-a-base64 /
+	// --image-b-base64 / --*-layout-file / --*-layout) は標準入力から読む
+	// (大きな base64 や巨大な layout JSON をシェル引数で渡すと execve の
+	// 引数長上限に当たるため)。
+	if err := resolveStdinFlags(toolArgs, stdin); err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
@@ -139,33 +143,108 @@ func runCLIWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	return code
 }
 
-// resolveStdinBase64Flags は --image-a-base64 / --image-b-base64 の値が "-" の
-// とき、その値を stdin 全文で置き換える。stdin は1本しかないため両方の "-" は
-// 同時に扱えず、読み取る前にエラーにする。読み込みは base64 ペイロード上限
-// (maxImageBase64PayloadBytes) で頭打ちにし、終端の無い stdin でも無制限に
-// 確保しない (Issue #958)。上限は除去前の生バイト数に適用する。
-func resolveStdinBase64Flags(toolArgs map[string]any, stdin io.Reader) error {
-	if toolArgs["image_a_base64"] == "-" && toolArgs["image_b_base64"] == "-" {
-		return errors.New("only one of --image-a-base64 and --image-b-base64 can read from stdin")
+// stdin 画像 (生バイト) と layout JSON の読み込み上限。既定はそれぞれ画像
+// path 入力 (comparator.MaxInputFileBytes) と layout path 入力
+// (maxLayoutJSONBytes) の上限に合わせ、テストで小さく上書きできるよう var にする。
+var (
+	maxStdinImageBytes  = int64(comparator.MaxInputFileBytes)
+	maxStdinLayoutBytes = int64(maxLayoutJSONBytes)
+)
+
+// readStdinLimited は stdin を limit バイトまで読み、超過を明示エラーにする。
+// 終端の無い stdin でも無制限に確保しないため limit+1 バイトで頭打ちにする。
+func readStdinLimited(stdin io.Reader, flag string, limit int64, limitNote string) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(stdin, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("read %s from stdin: %w", flag, err)
 	}
-	for _, tc := range []struct {
-		key  string
-		flag string
-	}{
-		{"image_a_base64", "--image-a-base64"},
-		{"image_b_base64", "--image-b-base64"},
-	} {
-		if toolArgs[tc.key] != "-" {
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("read %s from stdin: input is larger than %d bytes (%s)", flag, limit, limitNote)
+	}
+	return data, nil
+}
+
+// resolveStdinFlags は値が "-" のフラグを stdin 全文で置き換える (Issue #1049)。
+// stdin は1本しかないため "-" フラグは同時に1つまでとし、読み取る前にエラーにする。
+//   - --image-a-base64 / --image-b-base64: stdin の base64 テキストをそのまま載せる
+//     (上限 maxImageBase64PayloadBytes, Issue #958)。
+//   - --image-a / --image-b: stdin の生画像バイト列を base64 化して
+//     image_a_base64 / image_b_base64 へ載せ、path キーは消す
+//     (上限 maxStdinImageBytes、画像 path 入力と同じ)。
+//   - --figma-layout-file / --web-layout-file: stdin の JSON を
+//     figma_layout / web_layout へ載せ、path キーは消す
+//     (上限 maxStdinLayoutBytes、layout path 入力と同じ)。
+//   - --figma-layout / --web-layout: stdin の JSON をそのまま載せる。
+//
+// 対になる入力 (例: --image-a と --image-a-base64) が既に指定されているときは
+// stdin で黙って上書きせず、読み取り前に排他エラーを返す。
+// MCP サーバー側 (readLocalFile) は stdin が JSON-RPC のため変更しない。
+func resolveStdinFlags(toolArgs map[string]any, stdin io.Reader) error {
+	const (
+		kindBase64Text   = "base64-text"
+		kindImage        = "image"
+		kindLayout       = "layout"
+		kindLayoutInline = "layout-inline"
+	)
+	type consumer struct {
+		key           string // 値が "-" のキー
+		flag          string
+		kind          string
+		targetKey     string // 結果を載せるキー (image/layout-file のときは key と異なる)
+		counterpart   string // 同時に指定できない対のキー (無ければ空)
+		counterpartFl string
+	}
+	consumers := []consumer{
+		{"image_a_base64", "--image-a-base64", kindBase64Text, "image_a_base64", "", ""},
+		{"image_b_base64", "--image-b-base64", kindBase64Text, "image_b_base64", "", ""},
+		{"image_path_a", "--image-a", kindImage, "image_a_base64", "image_a_base64", "--image-a-base64"},
+		{"image_path_b", "--image-b", kindImage, "image_b_base64", "image_b_base64", "--image-b-base64"},
+		{"figma_layout_path", "--figma-layout-file", kindLayout, "figma_layout", "figma_layout", "--figma-layout"},
+		{"web_layout_path", "--web-layout-file", kindLayout, "web_layout", "web_layout", "--web-layout"},
+		{"figma_layout", "--figma-layout", kindLayoutInline, "figma_layout", "figma_layout_path", "--figma-layout-file"},
+		{"web_layout", "--web-layout", kindLayoutInline, "web_layout", "web_layout_path", "--web-layout-file"},
+	}
+	var selected *consumer
+	var selectedFlags []string
+	for i := range consumers {
+		c := &consumers[i]
+		if toolArgs[c.key] != "-" {
 			continue
 		}
-		data, err := io.ReadAll(io.LimitReader(stdin, maxImageBase64PayloadBytes+1))
-		if err != nil {
-			return fmt.Errorf("read %s from stdin: %w", tc.flag, err)
-		}
-		if int64(len(data)) > maxImageBase64PayloadBytes {
-			return fmt.Errorf("read %s from stdin: input is larger than %d bytes (limit for base64 inputs; resize or crop the images before comparison)", tc.flag, maxImageBase64PayloadBytes)
-		}
-		toolArgs[tc.key] = string(data)
+		selectedFlags = append(selectedFlags, c.flag)
+		selected = c
+	}
+	if len(selectedFlags) > 1 {
+		return fmt.Errorf("only one flag can read from stdin (got %s)", strings.Join(selectedFlags, ", "))
+	}
+	if selected == nil {
+		return nil
+	}
+	if selected.counterpart != "" && cliStringArgPresent(toolArgs, selected.counterpart) {
+		return fmt.Errorf("only one of %s and %s can be specified", selected.flag, selected.counterpartFl)
+	}
+	var (
+		data []byte
+		err  error
+	)
+	switch selected.kind {
+	case kindBase64Text:
+		data, err = readStdinLimited(stdin, selected.flag, maxImageBase64PayloadBytes, "limit for base64 inputs; resize or crop the images before comparison")
+	case kindImage:
+		data, err = readStdinLimited(stdin, selected.flag, maxStdinImageBytes, "limit for image inputs; resize or crop the images before comparison")
+	default:
+		data, err = readStdinLimited(stdin, selected.flag, maxStdinLayoutBytes, "limit for layout JSON inputs")
+	}
+	if err != nil {
+		return err
+	}
+	if selected.kind == kindImage {
+		toolArgs[selected.targetKey] = base64.StdEncoding.EncodeToString(data)
+	} else {
+		toolArgs[selected.targetKey] = string(data)
+	}
+	if selected.targetKey != selected.key {
+		delete(toolArgs, selected.key)
 	}
 	return nil
 }
@@ -340,18 +419,18 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	// （TestParseCLIArgsMapsEveryToolFlag が両者のずれを検出する）。
 	showVersion := fs.Bool("version", false, "Print version and exit")
 	mode := fs.String("mode", "", "Comparison mode: layout_tree, perceptual, strict, or layout_integrity")
-	imageA := fs.String("image-a", "", "Path to reference image A (maps to image_path_a)")
-	imageB := fs.String("image-b", "", "Path to target image B (maps to image_path_b)")
+	imageA := fs.String("image-a", "", "Path to reference image A (maps to image_path_a; \"-\" reads raw image bytes from stdin and maps to image_a_base64)")
+	imageB := fs.String("image-b", "", "Path to target image B (maps to image_path_b; \"-\" reads raw image bytes from stdin and maps to image_b_base64)")
 	imageABase64 := fs.String("image-a-base64", "", "Base64 reference image A (maps to image_a_base64; mutually exclusive with --image-a and --image-a-base64-file; \"-\" reads base64 from stdin)")
 	imageBBase64 := fs.String("image-b-base64", "", "Base64 target image B (maps to image_b_base64; mutually exclusive with --image-b and --image-b-base64-file; \"-\" reads base64 from stdin)")
 	// CLI-only: ファイル内容を image_a_base64 / image_b_base64 へ詰める (Issue #972)。
 	// 大きな base64 をシェル引数で渡すと execve の引数長上限に当たるため、ファイル版を用意する。
 	imageABase64File := fs.String("image-a-base64-file", "", "Path to a file containing base64 reference image A (maps to image_a_base64; mutually exclusive with --image-a-base64)")
 	imageBBase64File := fs.String("image-b-base64-file", "", "Path to a file containing base64 target image B (maps to image_b_base64; mutually exclusive with --image-b-base64)")
-	figmaLayout := fs.String("figma-layout", "", "Inline Figma layout JSON (maps to figma_layout; mutually exclusive with --figma-layout-file)")
-	webLayout := fs.String("web-layout", "", "Inline Web layout JSON (maps to web_layout; mutually exclusive with --web-layout-file)")
-	figmaFile := fs.String("figma-layout-file", "", "Path to Figma layout JSON (maps to figma_layout_path)")
-	webFile := fs.String("web-layout-file", "", "Path to Web layout JSON (maps to web_layout_path)")
+	figmaLayout := fs.String("figma-layout", "", "Inline Figma layout JSON (maps to figma_layout; mutually exclusive with --figma-layout-file; \"-\" reads JSON from stdin)")
+	webLayout := fs.String("web-layout", "", "Inline Web layout JSON (maps to web_layout; mutually exclusive with --web-layout-file; \"-\" reads JSON from stdin)")
+	figmaFile := fs.String("figma-layout-file", "", "Path to Figma layout JSON (maps to figma_layout_path; \"-\" reads JSON from stdin and maps to figma_layout)")
+	webFile := fs.String("web-layout-file", "", "Path to Web layout JSON (maps to web_layout_path; \"-\" reads JSON from stdin and maps to web_layout)")
 	threshold := fs.Float64("threshold", 0, "Sensitivity threshold (mode-dependent; see compare_design)")
 	minMatch := fs.Float64("min-match", 0, "Minimum match percentage for perceptual/strict (maps to min_match)")
 	passRate := fs.Float64("pass-rate", 0, "Minimum match percentage for layout_tree (maps to pass_rate)")

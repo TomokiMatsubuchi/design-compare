@@ -1275,7 +1275,7 @@ func TestRunCLIBase64FromStdin(t *testing.T) {
 		if stdout.Len() != 0 {
 			t.Errorf("stdout must stay empty on error, got %s", stdout.String())
 		}
-		want := "only one of --image-a-base64 and --image-b-base64 can read from stdin"
+		want := "only one flag can read from stdin (got --image-a-base64, --image-b-base64)"
 		if !strings.Contains(stderr.String(), want) {
 			t.Errorf("stderr should contain %q, got %q", want, stderr.String())
 		}
@@ -1300,10 +1300,10 @@ func TestRunCLIBase64FromStdin(t *testing.T) {
 	})
 }
 
-// TestResolveStdinBase64Flags_Limit は stdin base64 の読み込みが
+// TestResolveStdinFlagsBase64Limit は stdin base64 の読み込みが
 // maxImageBase64PayloadBytes で頭打ちになり、終端の無い入力でも
 // 明確なエラーになることを検証する (Issue #958)。
-func TestResolveStdinBase64Flags_Limit(t *testing.T) {
+func TestResolveStdinFlagsBase64Limit(t *testing.T) {
 	const testLimit int64 = 16
 	old := maxImageBase64PayloadBytes
 	maxImageBase64PayloadBytes = testLimit
@@ -1313,7 +1313,7 @@ func TestResolveStdinBase64Flags_Limit(t *testing.T) {
 
 	t.Run("exact_limit_ok", func(t *testing.T) {
 		got := argsFor()
-		if err := resolveStdinBase64Flags(got, strings.NewReader(strings.Repeat("A", int(testLimit)))); err != nil {
+		if err := resolveStdinFlags(got, strings.NewReader(strings.Repeat("A", int(testLimit)))); err != nil {
 			t.Fatalf("exact limit should be accepted: %v", err)
 		}
 		if got["image_a_base64"] != strings.Repeat("A", int(testLimit)) {
@@ -1323,7 +1323,7 @@ func TestResolveStdinBase64Flags_Limit(t *testing.T) {
 
 	t.Run("over_limit_errors", func(t *testing.T) {
 		want := "read --image-a-base64 from stdin: input is larger than 16 bytes (limit for base64 inputs; resize or crop the images before comparison)"
-		err := resolveStdinBase64Flags(argsFor(), strings.NewReader(strings.Repeat("A", int(testLimit)+1)))
+		err := resolveStdinFlags(argsFor(), strings.NewReader(strings.Repeat("A", int(testLimit)+1)))
 		if err == nil {
 			t.Fatal("expected over-limit stdin to be rejected")
 		}
@@ -1334,7 +1334,7 @@ func TestResolveStdinBase64Flags_Limit(t *testing.T) {
 
 	t.Run("endless_reader_terminates", func(t *testing.T) {
 		r := &endlessReader{}
-		err := resolveStdinBase64Flags(argsFor(), r)
+		err := resolveStdinFlags(argsFor(), r)
 		if err == nil {
 			t.Fatal("expected endless stdin to be rejected")
 		}
@@ -1487,4 +1487,171 @@ func TestRunCLIBase64FileFlags(t *testing.T) {
 	if !strings.Contains(stderr.String(), want) {
 		t.Errorf("stderr should contain %q, got %q", want, stderr.String())
 	}
+}
+
+// TestRunCLIStdinFileAndImageFlags は --web-layout-file / --figma-layout-file と
+// --image-a / --image-b の値 "-" が stdin から読まれ、比較まで届くことを固定する
+// (Issue #1049)。stdin は1本のため、"-" フラグが2つある場合と、対になる入力が
+// 同時指定されている場合は stdin を読まずに exit 1 になることも併せて見る。
+func TestRunCLIStdinFileAndImageFlags(t *testing.T) {
+	tmp := t.TempDir()
+	pathA := saveTempImage(t, tmp, "a.png", generateSolidImage(8, 8, color.White))
+	pathB := saveTempImage(t, tmp, "b.png", generateSolidImage(8, 8, color.White))
+	figma := `[{"id":"1","name":"a","x":0,"y":0,"w":10,"h":10}]`
+	web := `[{"selector":".a","x":0,"y":0,"w":10,"h":10}]`
+	pngBytes := func(path string) []byte {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+
+	runOK := func(name string, args []string, stdin io.Reader) {
+		t.Run(name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := runCLIWithIO(args, stdin, &stdout, &stderr)
+			if code != exitSuccess {
+				t.Fatalf("exit=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
+			}
+			var result map[string]any
+			if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
+				t.Fatalf("stdout is not JSON: %v\n%s", err, stdout.String())
+			}
+			if result["status"] != "success" {
+				t.Errorf("status=%v, want success", result["status"])
+			}
+		})
+	}
+	runOK("web_layout_file_from_stdin", []string{
+		"--mode", "layout_integrity", "--web-layout-file", "-",
+	}, strings.NewReader(web))
+	runOK("figma_layout_file_from_stdin", []string{
+		"--mode", "layout_tree", "--figma-layout-file", "-", "--web-layout", web,
+	}, strings.NewReader(figma))
+	runOK("web_layout_file_from_stdin_layout_tree", []string{
+		"--mode", "layout_tree", "--figma-layout", figma, "--web-layout-file", "-",
+	}, strings.NewReader(web))
+	runOK("web_layout_inline_dash_from_stdin", []string{
+		"--mode", "layout_integrity", "--web-layout", "-",
+	}, strings.NewReader(web))
+	runOK("image_a_raw_bytes_from_stdin", []string{
+		"--mode", "strict", "--image-a", "-", "--image-b", pathB, "--generate-diff=false",
+	}, bytes.NewReader(pngBytes(pathA)))
+	runOK("image_b_raw_bytes_from_stdin", []string{
+		"--mode", "strict", "--image-a", pathA, "--image-b", "-", "--generate-diff=false",
+	}, bytes.NewReader(pngBytes(pathB)))
+
+	runErr := func(name string, args []string, stdin io.Reader, want string) {
+		t.Run(name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := runCLIWithIO(args, stdin, &stdout, &stderr)
+			if code != exitError {
+				t.Fatalf("exit=%d, want %d (stderr=%s stdout=%s)", code, exitError, stderr.String(), stdout.String())
+			}
+			if stdout.Len() != 0 {
+				t.Errorf("stdout must stay empty on error, got %s", stdout.String())
+			}
+			if !strings.Contains(stderr.String(), want) {
+				t.Errorf("stderr should contain %q, got %q", want, stderr.String())
+			}
+		})
+	}
+	runErr("two_stdin_layout_files_rejected", []string{
+		"--mode", "layout_tree", "--figma-layout-file", "-", "--web-layout-file", "-",
+	}, strings.NewReader(web), "only one flag can read from stdin (got --figma-layout-file, --web-layout-file)")
+	runErr("image_and_layout_stdin_rejected", []string{
+		"--mode", "strict", "--image-a", "-", "--image-b-base64", "-",
+	}, bytes.NewReader(pngBytes(pathA)), "only one flag can read from stdin (got --image-b-base64, --image-a)")
+	runErr("web_layout_inline_conflicts_with_stdin_file", []string{
+		"--mode", "layout_integrity", "--web-layout-file", "-", "--web-layout", web,
+	}, strings.NewReader(web), "only one of --web-layout-file and --web-layout can be specified")
+	runErr("image_base64_conflicts_with_stdin_image", []string{
+		"--mode", "strict", "--image-a", "-", "--image-a-base64", "aaa", "--image-b", pathB,
+	}, bytes.NewReader(pngBytes(pathA)), "only one of --image-a and --image-a-base64 can be specified")
+	runErr("stdin_read_error_names_flag", []string{
+		"--mode", "layout_integrity", "--web-layout-file", "-",
+	}, failingReader{}, "read --web-layout-file from stdin: boom")
+}
+
+// TestResolveStdinFlagsLimits は stdin 画像 (生バイト) と layout JSON の読み込みが
+// それぞれ maxStdinImageBytes / maxStdinLayoutBytes で頭打ちになり、上限ちょうどは
+// 受け付け、上限超過と終端の無い入力は明示エラーになることを検証する (Issue #1049)。
+func TestResolveStdinFlagsLimits(t *testing.T) {
+	t.Run("layout_exact_limit_ok_and_path_removed", func(t *testing.T) {
+		old := maxStdinLayoutBytes
+		maxStdinLayoutBytes = 4
+		t.Cleanup(func() { maxStdinLayoutBytes = old })
+		got := map[string]any{"web_layout_path": "-"}
+		if err := resolveStdinFlags(got, strings.NewReader("abcd")); err != nil {
+			t.Fatalf("exact limit should be accepted: %v", err)
+		}
+		if got["web_layout"] != "abcd" {
+			t.Errorf("stdin JSON not stored verbatim: %q", got["web_layout"])
+		}
+		if _, ok := got["web_layout_path"]; ok {
+			t.Errorf("web_layout_path must be removed after stdin resolution: %v", got)
+		}
+	})
+
+	t.Run("layout_over_limit_errors", func(t *testing.T) {
+		old := maxStdinLayoutBytes
+		maxStdinLayoutBytes = 4
+		t.Cleanup(func() { maxStdinLayoutBytes = old })
+		err := resolveStdinFlags(map[string]any{"web_layout_path": "-"}, strings.NewReader("abcde"))
+		want := "read --web-layout-file from stdin: input is larger than 4 bytes (limit for layout JSON inputs)"
+		if err == nil {
+			t.Fatal("expected over-limit stdin to be rejected")
+		}
+		if err.Error() != want {
+			t.Errorf("error: got %q want %q", err.Error(), want)
+		}
+	})
+
+	t.Run("layout_endless_reader_terminates", func(t *testing.T) {
+		old := maxStdinLayoutBytes
+		maxStdinLayoutBytes = 4
+		t.Cleanup(func() { maxStdinLayoutBytes = old })
+		r := &endlessReader{}
+		err := resolveStdinFlags(map[string]any{"figma_layout_path": "-"}, r)
+		if err == nil {
+			t.Fatal("expected endless stdin to be rejected")
+		}
+		if !strings.Contains(err.Error(), "--figma-layout-file") || !strings.Contains(err.Error(), "larger than 4 bytes") {
+			t.Errorf("error should name the flag and limit, got %q", err.Error())
+		}
+		if r.read != 5 {
+			t.Errorf("bytes consumed: got %d want %d", r.read, 5)
+		}
+	})
+
+	t.Run("image_exact_limit_ok_base64_encoded", func(t *testing.T) {
+		old := maxStdinImageBytes
+		maxStdinImageBytes = 3
+		t.Cleanup(func() { maxStdinImageBytes = old })
+		got := map[string]any{"image_path_a": "-"}
+		if err := resolveStdinFlags(got, strings.NewReader("abc")); err != nil {
+			t.Fatalf("exact limit should be accepted: %v", err)
+		}
+		if got["image_a_base64"] != "YWJj" {
+			t.Errorf("stdin bytes should be base64-encoded: %q", got["image_a_base64"])
+		}
+		if _, ok := got["image_path_a"]; ok {
+			t.Errorf("image_path_a must be removed after stdin resolution: %v", got)
+		}
+	})
+
+	t.Run("image_over_limit_errors", func(t *testing.T) {
+		old := maxStdinImageBytes
+		maxStdinImageBytes = 3
+		t.Cleanup(func() { maxStdinImageBytes = old })
+		err := resolveStdinFlags(map[string]any{"image_path_b": "-"}, strings.NewReader("abcd"))
+		want := "read --image-b from stdin: input is larger than 3 bytes (limit for image inputs; resize or crop the images before comparison)"
+		if err == nil {
+			t.Fatal("expected over-limit stdin to be rejected")
+		}
+		if err.Error() != want {
+			t.Errorf("error: got %q want %q", err.Error(), want)
+		}
+	})
 }
