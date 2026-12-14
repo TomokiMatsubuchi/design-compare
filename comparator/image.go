@@ -231,6 +231,8 @@ func decodeImageError(what string, err error) error {
 // を返し、8 番目に切り詰め前の総数を返す (generateDiff の真偽に依らない)。
 // 9 番目は warnings。diffCount==0 かつマスク後の両画像が単色ベタ塗りのとき、
 // 空洞比較の可能性を status / match_rate は変えずに通知する (Issue #227)。
+// ignore_region の被覆面積合計 (重なりは二重計上) が画像の 50% 以上のときも
+// 同様に warnings で通知する (Issue #1055)。
 // 切り捨てられたかどうかは切り詰め前の総数 (8 番目) で知らせる (Issue #918)。
 // warnings には載せない (SKILL.md が「空でない間は検証未完了」と扱うため)。
 func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff, includeAA bool, ignoreRegions []Region) (float64, int, int, string, []string, string, []DiffRegion, int, []string, error) {
@@ -274,11 +276,13 @@ func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff,
 	// 除外領域 (ignore_region) を両画像とも白でマスクしてから比較する。
 	// 画像矩形と全く交差しない領域は何もマスクされないため、"x,y,w,h" 形式の
 	// 文字列リストとして検出し、応答で警告できるよう呼び出し側へ返す。
+	// 同一寸法の両画像には同じ面積がマスクされるため、被覆面積は A 側の値を使う。
 	var outOfBounds []string
+	maskedArea := 0
 	if len(ignoreRegions) > 0 {
 		var oobA, oobB []string
-		normA, oobA = maskRegions(normA, ignoreRegions)
-		normB, oobB = maskRegions(normB, ignoreRegions)
+		normA, oobA, maskedArea = maskRegions(normA, ignoreRegions)
+		normB, oobB, _ = maskRegions(normB, ignoreRegions)
 		outOfBounds = mergeOutOfBoundsRegions(oobA, oobB)
 	}
 
@@ -308,6 +312,10 @@ func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff,
 	var warnings []string
 	if diffCount == 0 && isUniformImage(normA) && isUniformImage(normB) {
 		warnings = append(warnings, degenerateStrictUniformWarning)
+	}
+	// ignore_region が画像の大半を覆うと、残りの一致だけで success になり得る (Issue #1055)。
+	if w := ignoreRegionCoverageWarning(maskedArea, totalPixels); w != "" {
+		warnings = append(warnings, w)
 	}
 
 	// pixelmatch は差分描画用に内部で NewRGBA し WriteTo へ差し替えるが、同一画像の
@@ -516,8 +524,8 @@ func CalculateLayoutSimilarityWithDiff(imgA, imgB image.Image, generateDiff bool
 	var outOfBounds []string
 	if len(ignoreRegions) > 0 {
 		var oobA, oobB []string
-		imgA, oobA = maskRegions(imgA, ignoreRegions)
-		imgB, oobB = maskRegions(imgB, ignoreRegions)
+		imgA, oobA, _ = maskRegions(imgA, ignoreRegions)
+		imgB, oobB, _ = maskRegions(imgB, ignoreRegions)
 		outOfBounds = mergeOutOfBoundsRegions(oobA, oobB)
 	}
 
@@ -630,23 +638,47 @@ func CalculateLayoutSimilarityWithDiff(imgA, imgB image.Image, generateDiff bool
 // all, formatted as "x,y,w,h" strings. 画像矩形と全く交差しない領域は
 // draw.Draw の自動クリップにより何もマスクされないため、警告対象として検出して
 // 返す。零サイズ領域の入力レベル拒否は parseIgnoreRegions 側の役割である。
-func maskRegions(img image.Image, regions []Region) (image.Image, []string) {
+// 3 番目の戻り値は画像矩形にクリップした各領域の面積の合計。領域同士の重なりは
+// 二重に数えるため、実際にマスクされた面積の上限値である (Issue #1055)。
+func maskRegions(img image.Image, regions []Region) (image.Image, []string, int) {
 	bounds := img.Bounds()
 	dst := image.NewRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()))
 	draw.Draw(dst, dst.Bounds(), img, bounds.Min, draw.Src)
 	white := &image.Uniform{color.RGBA{255, 255, 255, 255}}
 	var outOfBounds []string
+	maskedArea := 0
 	for _, r := range regions {
 		rect, ok := regionRect(r)
 		// 加算オーバーフローや画像矩形と全く交差しない領域はマスクしない。
 		// 前者を image.Rect に渡すと正規化で全面マスクになり誤 pass するため。
-		if !ok || rect.Intersect(dst.Bounds()).Empty() {
+		clipped := rect.Intersect(dst.Bounds())
+		if !ok || clipped.Empty() {
 			outOfBounds = append(outOfBounds, fmt.Sprintf("%d,%d,%d,%d", r.X, r.Y, r.W, r.H))
 			continue
 		}
 		draw.Draw(dst, rect, white, image.Point{}, draw.Src)
+		maskedArea += clipped.Dx() * clipped.Dy()
 	}
-	return dst, outOfBounds
+	return dst, outOfBounds, maskedArea
+}
+
+// ignoreRegionCoverageWarnRatio は strict 比較で ignore_region の被覆率を警告する
+// 下限 (画像全体に対する割合)。
+const ignoreRegionCoverageWarnRatio = 0.5
+
+// ignoreRegionCoverageWarning は maskRegions が返した被覆面積の合計が画像全体の
+// ignoreRegionCoverageWarnRatio 以上のとき警告文を返す。未満なら空文字。
+// 重なりを二重に数えた合計は 100% を超え得るため、表示は 100% で頭打ちにする。
+func ignoreRegionCoverageWarning(maskedArea, totalPixels int) string {
+	if totalPixels <= 0 {
+		return ""
+	}
+	ratio := float64(maskedArea) / float64(totalPixels)
+	if ratio < ignoreRegionCoverageWarnRatio {
+		return ""
+	}
+	pct := min(int(math.Round(ratio*100)), 100)
+	return fmt.Sprintf("ignore_region masks up to about %d%% of the image (upper bound: overlapping regions are counted twice); the remaining pixels may not prove layout fidelity", pct)
 }
 
 // regionRect builds the ignore rectangle without overflowing x+w / y+h.

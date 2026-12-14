@@ -73,6 +73,8 @@ image A / B のいずれかが一様と検出された場合、status / match_ra
 
 `strict` モードでも、差分ピクセル数が 0 かつマスク後の両画像が単色ベタ塗りのとき（真っ白スクショ同士、`ignore_region` による全面マスクなど）、status / match_rate は変えず `warnings` に `degenerate comparison: both images are uniform; strict match may be vacuous (blank capture failure or over-broad ignore_region)` を付けます。透過は perceptual と同じ白背景合成で判定します。通常の明暗パターンを持つ同一ペアではこの警告は付きません。
 
+`strict` で `ignore_region` を指定し、画像内にクリップした各領域の面積合計が画像全体の 50% 以上のときも、残りの一致だけで合格し得るため status / match_rate は変えず `warnings` に `ignore_region masks up to about N% of the image (upper bound: overlapping regions are counted twice); the remaining pixels may not prove layout fidelity` を付けます。重なった領域は二重に数えるため N は上限値です（100% で頭打ち）。画像と交差しない領域は数えません。
+
 `diff_regions` を 10 件に切り詰めたときは、切り詰め前の総数を `diff_region_count` として返します（`len(diff_regions) < diff_region_count` なら打ち切り）。`diff_regions` の 10 件を全件と誤認して 11 件目以降の崩れを見落とさないよう、`diff_region_count` とあわせて読んでください。切り捨ては `warnings` には載せません (Issue #918)。
 
 ---
@@ -274,7 +276,7 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 | `effective_threshold` | number | ○ | 判定に使った色差許容（未指定時は既定 0.1）。 |
 | `include_aa` | boolean | ○ | 判定に使った AA 境界の扱い（未指定時は既定 false。`diff_pixels` が AA 除外後か含むかを示す）。 |
 | `ignored_regions` | number | ○ | パースできた `ignore_region` の件数。 |
-| `warnings` | string[] | 条件付き | 両画像が単色ベタ塗りで差分 0 のとき（空洞比較）、および `min_match` のみ指定し `max_diff_pixels` を省略したうえで既定 0 が判定を支配して `mismatch` になったとき（既定 0 が判定を支配する旨。合格時は付けない）。`diff_regions` の切り捨てはここには載せず、`diff_region_count` で知らせます。 |
+| `warnings` | string[] | 条件付き | 両画像が単色ベタ塗りで差分 0 のとき（空洞比較）、および `min_match` のみ指定し `max_diff_pixels` を省略したうえで既定 0 が判定を支配して `mismatch` になったとき（既定 0 が判定を支配する旨。合格時は付けない）。`ignore_region` の面積合計（重なりは二重計上）が画像の 50% 以上のとき。`diff_regions` の切り捨てはここには載せず、`diff_region_count` で知らせます。 |
 | `out_of_bounds_regions` | string[] | 非空時のみ | 画像と交差しない `ignore_region`。 |
 | `diff_regions` | object[] | 非空時のみ | 赤い差分ピクセルの bounding box（`generate_diff=false` でも返す）。差分ピクセル数の多い順に最大 10 件。 |
 | `diff_region_count` | number | `diff_regions` 非空時のみ | `diff_regions` の切り詰め前の連結成分総数。`len(diff_regions) < diff_region_count` なら上限 10 件で打ち切られています。 |
