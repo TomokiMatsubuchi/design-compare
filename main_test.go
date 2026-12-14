@@ -15,6 +15,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -7356,7 +7357,66 @@ func TestResolveImageInput_FileSizeLimit(t *testing.T) {
 		if err != nil && strings.Contains(err.Error(), "too large") {
 			t.Errorf("at-limit payload must not hit size limit, got %q", err.Error())
 		}
+
+		// 折り返し空白を含む巨大 data URI も同じ文面で拒否し、上限ちょうどは通す (Issue #1066)。
+		wrapped := "\n data:image/png;base64,\n" + over[:10] + "\r\n" + over[10:]
+		_, err = resolveImageInput("", wrapped, "image_path_a", "image_a_base64")
+		if err == nil || err.Error() != wantB64 {
+			t.Errorf("wrapped data URI error: got %v want %q", err, wantB64)
+		}
+		wrappedAtLimit := "\n data:image/png;base64,\n" + atLimit[:10] + "\r\n" + atLimit[10:]
+		_, err = resolveImageInput("", wrappedAtLimit, "image_path_a", "image_a_base64")
+		if err != nil && strings.Contains(err.Error(), "too large") {
+			t.Errorf("wrapped at-limit payload must not hit size limit, got %q", err.Error())
+		}
 	})
+}
+
+// TestBase64PayloadLenLowerBound はコピー前の見積もりが、resolveImageInput が空白と
+// data URI プレフィックスを除いた後のペイロード長を超えず、プレフィックスが連続していれば
+// 一致し、アロケーションしないことを検証する (Issue #1066)。
+func TestBase64PayloadLenLowerBound(t *testing.T) {
+	stripped := func(s string) string {
+		p := strings.Join(strings.Fields(s), "")
+		if strings.HasPrefix(p, "data:") {
+			if i := strings.Index(p, ";base64,"); i >= 0 {
+				p = p[i+len(";base64,"):]
+			}
+		}
+		return p
+	}
+	pieces := []string{"d", "data:", "da", "ta:", "image/png", ";base64,", ";base", "64,", "A", "QUJD", "=",
+		" ", "\n", "\r\n", "\t", "\v", "\f", "\u0085", "\u00a0", "\u3000", "\xff", "\xc2", "あ"}
+	rng := rand.New(rand.NewPCG(1066, 1))
+	for iter := 0; iter < 20000; iter++ {
+		var b strings.Builder
+		for k := rng.IntN(12); k > 0; k-- {
+			b.WriteString(pieces[rng.IntN(len(pieces))])
+		}
+		s := b.String()
+		if got, want := nonSpaceLen(s), int64(len(strings.Join(strings.Fields(s), ""))); got != want {
+			t.Fatalf("nonSpaceLen(%q) = %d, want %d", s, got, want)
+		}
+		if got, want := hasNonSpacePrefix(s, "data:"), strings.HasPrefix(strings.Join(strings.Fields(s), ""), "data:"); got != want {
+			t.Fatalf("hasNonSpacePrefix(%q) = %v, want %v", s, got, want)
+		}
+		payload := stripped(s)
+		got := base64PayloadLenLowerBound(s)
+		if got > int64(len(payload)) {
+			t.Fatalf("base64PayloadLenLowerBound(%q) = %d exceeds payload length %d", s, got, len(payload))
+		}
+		if !strings.HasPrefix(strings.Join(strings.Fields(s), ""), "data:") && got != int64(len(payload)) {
+			t.Fatalf("bare input %q: got %d want %d", s, got, len(payload))
+		}
+	}
+
+	src := " data:image/png;base64,\r\n" + strings.Repeat("QUJD\n", 1000)
+	if got, want := base64PayloadLenLowerBound(src), int64(len(stripped(src))); got != want {
+		t.Errorf("contiguous prefix: got %d want %d", got, want)
+	}
+	if allocs := testing.AllocsPerRun(10, func() { base64PayloadLenLowerBound(src) }); allocs != 0 {
+		t.Errorf("base64PayloadLenLowerBound allocated %v times, want 0", allocs)
+	}
 }
 
 // TestResolveLayoutInput_SizeLimit は layout JSON のインライン文字列長と
