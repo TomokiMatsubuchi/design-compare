@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"design-compare/comparator"
 
@@ -243,6 +245,52 @@ func emptyLayoutInputError(args map[string]any, inlineParam, pathParam string) e
 // テストで小さく上書きし、~683 MiB の実アロケーションを避けて配線を検証する (Issue #740)。
 var maxImageBase64PayloadBytes = int64(comparator.MaxImageBase64Bytes)
 
+// nonSpaceLen は len(strings.Join(strings.Fields(s), "")) をコピーせずに数える。
+func nonSpaceLen(s string) int64 {
+	var n int64
+	for i := 0; i < len(s); {
+		r, w := utf8.DecodeRuneInString(s[i:])
+		if !unicode.IsSpace(r) {
+			n += int64(w)
+		}
+		i += w
+	}
+	return n
+}
+
+// hasNonSpacePrefix は strings.HasPrefix(strings.Join(strings.Fields(s), ""), prefix) を
+// コピーせずに判定する。prefix は ASCII で空白を含まないこと。
+func hasNonSpacePrefix(s, prefix string) bool {
+	j := 0
+	for i := 0; i < len(s) && j < len(prefix); {
+		r, w := utf8.DecodeRuneInString(s[i:])
+		i += w
+		if unicode.IsSpace(r) {
+			continue
+		}
+		if w != 1 || s[i-1] != prefix[j] {
+			return false
+		}
+		j++
+	}
+	return j == len(prefix)
+}
+
+// base64PayloadLenLowerBound は resolveImageInput が空白と data URI プレフィックスを
+// 除いた後のペイロード長を、コピーせずに見積もる (Issue #1066)。
+// プレフィックス ";base64," が空白で分断されている場合は位置を特定できないため 0 を返し、
+// 空白除去後の厳密な検査に任せる。返り値が実際のペイロード長を超えることはない。
+func base64PayloadLenLowerBound(s string) int64 {
+	if !hasNonSpacePrefix(s, "data:") {
+		return nonSpaceLen(s)
+	}
+	i := strings.Index(s, ";base64,")
+	if i < 0 {
+		return 0
+	}
+	return nonSpaceLen(s[i+len(";base64,"):])
+}
+
 // resolveImageInput returns the raw bytes of a comparison image from either a
 // local file path or a base64-encoded string (exactly one must be provided).
 // For base64 input, a data URI prefix ("data:<mime>;base64,...") such as the one
@@ -262,6 +310,10 @@ func resolveImageInput(pathValue, base64Value, pathParam, base64Param string) ([
 	case pathValue != "" && base64Value != "":
 		return nil, fmt.Errorf("only one of %s and %s can be specified", pathParam, base64Param)
 	case base64Value != "":
+		// 空白除去のコピーより前に、コピーせずに数えたペイロード長で巨大入力を拒否する (Issue #1066)。
+		if n := base64PayloadLenLowerBound(base64Value); n > maxImageBase64PayloadBytes {
+			return nil, fmt.Errorf("%s is too large (%d bytes; limit %d bytes)", base64Param, n, maxImageBase64PayloadBytes)
+		}
 		// data URI 形式 ("data:<mime>;base64,<payload>") の場合はプレフィックスを除去する。
 		// スクリーンショットツール (e.g. chrome-devtools-mcp) や本ツールの diff_image が
 		// この形式で返すため、そのまま再入力 (ラウンドトリップ) できる。
