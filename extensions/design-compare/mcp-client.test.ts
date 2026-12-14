@@ -16,7 +16,7 @@ import { dirname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
-import { buildFailureResult, callCompareDesign, toToolResult } from "./mcp-client.ts";
+import { buildFailureResult, callCompareDesign, formatBuildFailure, toToolResult } from "./mcp-client.ts";
 
 const repoDir = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const realBinary = join(repoDir, "design-compare");
@@ -599,8 +599,32 @@ test("buildFailureResult: states the build failure detail and the Go 1.26 remedy
       block.text.includes("go build -o design-compare ."),
       "result must state the manual build command",
     );
+    assert.ok(block.text.includes("restart the Pi session"), "result must state the session restart remedy");
   }
   assert.equal(result.details.error, "build_failed");
+});
+
+test("formatBuildFailure: keeps the reason and only the tail of long stderr", () => {
+  const reason = "go build failed (exit 1)";
+
+  // Short and empty stderr pass through unchanged (whitespace-only is empty).
+  assert.equal(formatBuildFailure(reason, "boom"), `${reason}: boom`);
+  assert.equal(formatBuildFailure(reason, ""), reason);
+  assert.equal(formatBuildFailure(reason, "  \n "), reason);
+
+  // Long stderr: the head is dropped, the tail survives, marked with ….
+  const long = `HEAD${"x".repeat(3000)}TAIL-END`;
+  const detail = formatBuildFailure(reason, long);
+  assert.ok(detail.startsWith(`${reason}: …`), "truncated detail must keep the reason and mark the cut");
+  assert.ok(detail.endsWith("TAIL-END"), "truncated detail must keep the stderr tail");
+  assert.ok(!detail.includes("HEAD"), "truncated detail must drop the stderr head");
+  assert.ok([...detail].length <= [...reason].length + 3 + 2000, "detail must stay within reason + tail limit");
+
+  // A multi-byte character straddling the cut is dropped whole, never split
+  // into a lone surrogate.
+  const emojiDetail = formatBuildFailure(reason, `😀${"y".repeat(2000)}`);
+  assert.ok(emojiDetail.isWellFormed(), "truncated detail must not contain a lone surrogate");
+  assert.ok(!emojiDetail.includes("😀"), "a leading emoji beyond the tail limit must be dropped whole");
 });
 
 // Importing ./index.ts needs the peer dependencies, so pin the wiring by
@@ -623,7 +647,10 @@ test("index.ts registers compare_design once and returns buildFailureResult on b
   const catchAt = source.indexOf("catch (error)");
   assert.ok(catchAt >= 0 && catchAt < registerAt, "registerTool must follow the build try/catch");
   assert.ok(!source.slice(catchAt, registerAt).includes("return;"), "no early return may skip registerTool");
-  assert.ok(source.includes("buildFailureDetail = `${reason}"), "non-zero/timeout builds must record a detail");
+  assert.ok(
+    source.includes("buildFailureDetail = formatBuildFailure(reason, stderr);"),
+    "non-zero/timeout builds must record the reason with the stderr tail",
+  );
   assert.ok(source.includes("buildFailureDetail = `go build failed: ${message}`"), "exec exceptions must record a detail");
   assert.ok(
     source.indexOf("return buildFailureResult(buildFailureDetail);") < source.indexOf("await callCompareDesign("),
