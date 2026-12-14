@@ -14,7 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { buildFailureResult, callCompareDesign, toToolResult } from "./mcp-client.ts";
+import { buildFailureResult, callCompareDesign, formatBuildFailure, toToolResult } from "./mcp-client.ts";
 
 // Pi may load an installed package through a symlink. Resolve the physical path
 // before locating the repository root and its Go binary.
@@ -43,7 +43,7 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
         ? `go build timed out after ${BUILD_TIMEOUT_MS}ms (killed)`
         : `go build failed (exit ${build.code})`;
       const stderr = build.stderr.trim();
-      buildFailureDetail = `${reason}${stderr ? `: ${stderr}` : ""}`;
+      buildFailureDetail = formatBuildFailure(reason, stderr);
       console.warn(`[design-compare] could not build ${binaryPath} (${reason})\n${stderr}`);
     }
   } catch (error) {

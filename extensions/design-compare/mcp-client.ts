@@ -73,6 +73,24 @@ export function toToolResult(result: McpCallResult): ToolResult {
   return { content, details };
 }
 
+/** Maximum code points of `go build` stderr kept in the failure detail. */
+const BUILD_STDERR_TAIL_LIMIT = 2000;
+
+/**
+ * Combine a build failure reason (timeout or exit code, as decided by the
+ * caller) with the tail of the build's stderr. Only the tail is kept so a
+ * verbose build log cannot flood the tool result; truncation is by code
+ * point so a multi-byte character at the cut is never split.
+ */
+export function formatBuildFailure(reason: string, stderr: string): string {
+  const trimmed = stderr.trim();
+  if (!trimmed) return reason;
+  const points = [...trimmed];
+  if (points.length <= BUILD_STDERR_TAIL_LIMIT) return `${reason}: ${trimmed}`;
+  const tail = points.slice(-BUILD_STDERR_TAIL_LIMIT).join("");
+  return `${reason}: …${tail}`;
+}
+
 /**
  * Tool result returned when the Go binary could not be built at extension
  * load time. The failure detail names the cause (missing/outdated toolchain,
@@ -87,7 +105,7 @@ export function buildFailureResult(detail: string): ToolResult {
         text:
           `design-compare is unavailable: ${detail}\n` +
           "Remedy: install Go 1.26 or newer, then run `go build -o design-compare .` " +
-          "in the repository root and reload the extension.",
+          "in the repository root and restart the Pi session.",
       },
     ],
     details: { error: "build_failed" },
