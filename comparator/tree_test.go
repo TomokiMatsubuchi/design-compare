@@ -1457,6 +1457,13 @@ func TestLayoutTree_DuplicateIdentifiers(t *testing.T) {
 		if len(unique.DuplicateIdentifiers) != 0 {
 			t.Errorf("Expected no duplicate_node_identifiers for unique ids, got %v", unique.DuplicateIdentifiers)
 		}
+		// Issue #1041: 接頭辞なし Figma id 一覧 duplicate_ids。
+		if len(dup.DuplicateIDs) != 1 || dup.DuplicateIDs[0] != "1" {
+			t.Errorf("Expected duplicate_ids=[1], got %v", dup.DuplicateIDs)
+		}
+		if len(unique.DuplicateIDs) != 0 || len(dup.DuplicateSelectors) != 0 {
+			t.Errorf("Expected empty duplicate_ids/duplicate_selectors (unique=%v dupSelectors=%v)", unique.DuplicateIDs, dup.DuplicateSelectors)
+		}
 		if dup.MatchRate != unique.MatchRate {
 			t.Errorf("Expected match_rate unchanged by duplicate warning (dup=%.2f unique=%.2f)", dup.MatchRate, unique.MatchRate)
 		}
@@ -1502,6 +1509,13 @@ func TestLayoutTree_DuplicateIdentifiers(t *testing.T) {
 		if len(unique.DuplicateWebSelectors) != 0 {
 			t.Errorf("Expected no duplicate_web_selectors for unique selectors, got %v", unique.DuplicateWebSelectors)
 		}
+		// Issue #1041: duplicate_selectors は duplicate_web_selectors と同じ内容。
+		if len(dup.DuplicateSelectors) != 1 || dup.DuplicateSelectors[0] != "#header" {
+			t.Errorf("Expected duplicate_selectors=[#header], got %v", dup.DuplicateSelectors)
+		}
+		if len(unique.DuplicateSelectors) != 0 || len(dup.DuplicateIDs) != 0 {
+			t.Errorf("Expected empty duplicate_selectors/duplicate_ids (unique=%v dupIDs=%v)", unique.DuplicateSelectors, dup.DuplicateIDs)
+		}
 		if dup.MatchRate != unique.MatchRate {
 			t.Errorf("Expected match_rate unchanged by duplicate warning (dup=%.2f unique=%.2f)", dup.MatchRate, unique.MatchRate)
 		}
@@ -1532,6 +1546,10 @@ func TestLayoutTree_DuplicateIdentifiers(t *testing.T) {
 		// 接頭辞なしの Web selector だけを 1 回ずつ返す（重複しても 1 件）。
 		if len(result.DuplicateWebSelectors) != 1 || result.DuplicateWebSelectors[0] != ".x" {
 			t.Errorf("Expected duplicate_web_selectors=[.x], got %v", result.DuplicateWebSelectors)
+		}
+		if len(result.DuplicateIDs) != 1 || result.DuplicateIDs[0] != "1" ||
+			len(result.DuplicateSelectors) != 1 || result.DuplicateSelectors[0] != ".x" {
+			t.Errorf("Expected duplicate_ids=[1] duplicate_selectors=[.x], got ids=%v selectors=%v", result.DuplicateIDs, result.DuplicateSelectors)
 		}
 	})
 

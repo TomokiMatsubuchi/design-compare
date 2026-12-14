@@ -240,6 +240,8 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 | `unresolved_parent_refs` | string[] | 非空時のみ | 解決できない、または自己参照の `parent`。 |
 | `duplicate_node_identifiers` | string[] | 非空時のみ | 入力内で重複した Figma `id` / Web `selector`（例: `Figma: '1:23'` / `Web: '.item'`）。親参照インデックスは先勝ちのまま。`status` / `match_rate` は変えない。 |
 | `duplicate_web_selectors` | string[] | 非空時のみ | 入力内で 2 回以上現れた Web `selector`（接頭辞なし、初出順に 1 回ずつ。例: `.card`）。`duplicate_node_identifiers` の Web 側と同じ対象を、`mismatched_pairs` の `web_selector` とそのまま突き合わせられる形で返す。親参照は先勝ちのまま、`status` / `match_rate` は変えない。`layout_integrity` でも同フィールドを返す（`status` / `issue_count` は変えない）。 |
+| `duplicate_ids` | string[] | 非空時のみ | 入力内で 2 回以上現れた Figma `id`（接頭辞なし、初出順に 1 回ずつ。例: `1:23`）。`duplicate_node_identifiers` の Figma 側と同じ対象。親参照は先勝ちのまま、`status` / `match_rate` は変えない。 |
+| `duplicate_selectors` | string[] | 非空時のみ | 入力内で 2 回以上現れた Web `selector`（接頭辞なし、初出順に 1 回ずつ。例: `.card`）。`duplicate_web_selectors` と同じ内容を返す。親参照は先勝ちのまま、`status` / `match_rate` は変えない。`layout_integrity` でも同フィールドを返す（`status` / `issue_count` は変えない）。 |
 
 ### `perceptual`
 
@@ -300,6 +302,8 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 | `unmatched_ignores` | string[] | 非空時のみ | どのノードにも一致しなかった `ignore_nodes` エントリ |
 | `unmatched_ignore_regions` | string[] | 非空時のみ | どのノード中心とも重ならなかった `ignore_region` |
 | `unresolved_parent_refs` | string[] | 非空時のみ | 入力に無い、または自己参照の `parent`（例: `Web: '.foo'`）。`status` は変えない |
+| `duplicate_web_selectors` | string[] | 非空時のみ | 入力内で 2 回以上現れた Web `selector`（接頭辞なし、初出順に 1 回ずつ。例: `.card`）。親参照は先勝ちのため 2 件目以降は親として解決されない。`status` / `issue_count` は変えない |
+| `duplicate_selectors` | string[] | 非空時のみ | `duplicate_web_selectors` と同じ内容（接頭辞なしの重複 selector 一覧）。`status` / `issue_count` は変えない |
 | `parent_overflow_skipped_zero_geom` | number | 1 以上のとき | 親の `w`/`h` が 0 以下のため `parent_overflow` をスキップした子の件数 |
 | `skipped_parent_refs` | string[] | 非空時のみ | 親の `w`/`h` が 0 以下のため `parent_overflow` をスキップした子ごとの selector（出現順。件数は `parent_overflow_skipped_zero_geom` と一致。`status` は変えない） |
 | `skipped_zero_geometry` | number | 1 以上のとき | `w`/`h` ≤ 0 のため検査対象から外したノード数（`status` は変えない。少数除外時は `details` に 1 行注記） |
