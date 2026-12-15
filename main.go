@@ -1026,6 +1026,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			"mode":                  "layout_tree",
 			"match_rate":            fmt.Sprintf("%.2f%%", treeResult.MatchRate),
 			"match_rate_value":      treeResult.MatchRate,
+			"judged_match_rate":     comparator.RoundMatchRateDisplay(treeResult.MatchRate),
 			"matched_nodes":         treeResult.MatchedNodes,
 			"total_nodes":           treeResult.TotalNodes,
 			"details":               treeResult.Details,
@@ -1227,18 +1228,19 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			warnings = append(warnings, fmt.Sprintf("min_match is %.2f%% (< 1.0%%); nearly every perceptual comparison passes regardless of the images", minMatchRate))
 		}
 		responseMap = map[string]interface{}{
-			"status":           status,
-			"mode":             "perceptual",
-			"match_rate":       fmt.Sprintf("%.2f%%", matchRate),
-			"match_rate_value": matchRate,
-			"min_match":        minMatchRate,
-			"total_blocks":     comparator.AHashBlocks,
-			"diff_blocks":      diffBlocks,
-			"image_size_a":     fmt.Sprintf("%dx%d", boundsA.Dx(), boundsA.Dy()),
-			"image_size_b":     fmt.Sprintf("%dx%d", boundsB.Dx(), boundsB.Dy()),
-			"details":          details,
-			"diff_image":       diffImage,
-			"ignored_regions":  len(ignoreRegions),
+			"status":            status,
+			"mode":              "perceptual",
+			"match_rate":        fmt.Sprintf("%.2f%%", matchRate),
+			"match_rate_value":  matchRate,
+			"judged_match_rate": comparator.RoundMatchRateDisplay(matchRate),
+			"min_match":         minMatchRate,
+			"total_blocks":      comparator.AHashBlocks,
+			"diff_blocks":       diffBlocks,
+			"image_size_a":      fmt.Sprintf("%dx%d", boundsA.Dx(), boundsA.Dy()),
+			"image_size_b":      fmt.Sprintf("%dx%d", boundsB.Dx(), boundsB.Dy()),
+			"details":           details,
+			"diff_image":        diffImage,
+			"ignored_regions":   len(ignoreRegions),
 		}
 		// ignore_region のうち画像矩形と全く交差しない領域は何もマスクされず
 		// 座標ミスの可能性が高いため、layout_tree の unmatched_ignores と同様に
@@ -1360,6 +1362,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			"mode":                "strict",
 			"match_rate":          fmt.Sprintf("%.2f%%", matchRate),
 			"match_rate_value":    matchRate,
+			"judged_match_rate":   comparator.RoundMatchRateDisplay(matchRate),
 			"total_pixels":        totalPixels,
 			"diff_pixels":         diffPixels,
 			"image_size":          imageSize,
