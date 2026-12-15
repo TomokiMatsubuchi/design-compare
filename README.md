@@ -111,7 +111,7 @@ Go サーバーのツールの JSON Schema では `figma_layout` / `web_layout` 
 | `web_layout` | string / object[] | `layout_tree` / `layout_integrity` | Web DOM ノードリストの JSON 文字列（インライン指定）。ノードの JSON 配列をそのまま渡すこともできる。単一オブジェクト（ネイティブ / 文字列）は専用エラー。`web_layout_path` と排他で、どちらか一方が必須。 |
 | `web_layout_path` | string | `layout_tree` / `layout_integrity` | Web DOM ノードリスト JSON ファイルのローカルパス。`web_layout` と排他。 |
 
-ファイルパス入力（`image_path_a` / `image_path_b` / `figma_layout_path` / `web_layout_path`）は通常ファイルのみ受け付け、読み込み前にサイズを確認する。上限は画像 512 MiB、レイアウト JSON（インライン文字列も同じ）32 MiB。超過時は読み込まずエラーになる。
+ファイルパス入力（`image_path_a` / `image_path_b` / `figma_layout_path` / `web_layout_path`）は通常ファイルのみ受け付け、読み込み前にサイズを確認する。上限は画像 512 MiB、レイアウト JSON（インライン文字列も同じ）32 MiB。超過時は読み込まずエラーになる。base64 画像入力（`image_a_base64` / `image_b_base64`）も、data URI プレフィックスと空白を除いたペイロード長が画像上限 512 MiB の 4/3（715,827,882 文字）を超える場合はデコードせずエラーになる。
 
 画像の幅・高さはそれぞれ最大 8192px。超過時は自動リサイズされずエラーになるため、比較前にリサイズまたは切り出しが必要。あわせてフルデコード前に総ピクセル 50,000,000 の上限も検査し、超過時は展開せずエラーになる。
 
