@@ -563,6 +563,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 
 	// 構造化ディテール作成（合格ラインも併記し、details だけで合否理由が読めるようにする）
 	summaryDetail := fmt.Sprintf("Matched %d out of %d layout nodes (required pass rate: %.2f%%).", matchedCount, totalCompared, passRate)
+	summaryDetail += duplicateWebSelectorsSummaryNote(duplicateWebSelectors)
 
 	details := []string{summaryDetail}
 	canvasOffsetWarning := canvasOffsetWarningMsg(absoluteDiffs)
@@ -1026,6 +1027,15 @@ func collectDuplicateWebSelectors(nodes []WebNode) []string {
 		selectors = append(selectors, wn.Selector)
 	}
 	return duplicateValues(selectors)
+}
+
+// duplicateWebSelectorsSummaryNote は details 要約行に連結する重複 selector の注記。
+// 重複が無ければ空文字（要約行は従来どおり）。layout_tree / layout_integrity 共通。
+func duplicateWebSelectorsSummaryNote(dups []string) string {
+	if len(dups) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" %d selector(s) appear more than once; parent resolution uses the first occurrence.", len(dups))
 }
 
 // duplicateValues は入力のうち 2 回以上現れた値を初出順に 1 回ずつ返す。

@@ -1102,6 +1102,14 @@ func TestLayoutIntegrity_DuplicateWebSelectors(t *testing.T) {
 			t.Errorf("Expected status / issue_count unchanged (dup=%s/%d unique=%s/%d)",
 				dup.Status, dup.IssueCount, unique.Status, unique.IssueCount)
 		}
+		// Issue #1079: 要約行に重複件数と先勝ち解決を注記し、重複が無ければ付けない。
+		const note = "1 selector(s) appear more than once; parent resolution uses the first occurrence."
+		if len(dup.Details) == 0 || !strings.HasSuffix(dup.Details[0], " "+note) {
+			t.Errorf("Expected summary to end with %q, got %v", note, dup.Details)
+		}
+		if len(unique.Details) == 0 || strings.Contains(unique.Details[0], "appear more than once") {
+			t.Errorf("Expected no duplicate note for unique selectors, got %v", unique.Details)
+		}
 	})
 
 	t.Run("duplicate_in_ignored_nodes_still_reported", func(t *testing.T) {

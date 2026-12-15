@@ -344,6 +344,7 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 	if parentChecked == 0 {
 		summary += " parent_overflow was not applied because no usable parent references were resolved (parent_checked_nodes=0)."
 	}
+	summary += duplicateWebSelectorsSummaryNote(duplicateWebSelectors)
 	details := []string{summary}
 	// ゼロ幾何で未検査になった件数を要約行の直後に残す（status / checked_nodes は変えない。Issue #954）。
 	// 全件ゼロ・全件除外の早期returnではこの行は付けず、既存の details[0] を変えない。
