@@ -3668,6 +3668,71 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		assertPerceptualPathDDiffCells(t, result)
 	})
 
+	// max_diff_cells: diff_cells のみ先頭から切り詰め、diff_blocks / diff_region は不変
+	t.Run("Perceptual_MaxDiffCells", func(t *testing.T) {
+		call := func(extra map[string]any) (map[string]interface{}, *mcp.CallToolResult) {
+			t.Helper()
+			args := map[string]any{
+				"mode":         "perceptual",
+				"image_path_a": pathA,
+				"image_path_b": pathD,
+			}
+			for k, v := range extra {
+				args[k] = v
+			}
+			res, err := compareDesignHandler(context.Background(), mcp.CallToolRequest{
+				Params: mcp.CallToolParams{Arguments: args},
+			})
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			var result map[string]interface{}
+			json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+			return result, res
+		}
+
+		full, _ := call(nil)
+		assertPerceptualPathDDiffCells(t, full)
+		fullCells := full["diff_cells"].([]interface{})
+		if _, ok := full["diff_cells_omitted"]; ok {
+			t.Errorf("diff_cells_omitted should be absent when max_diff_cells is unset, got %v", full["diff_cells_omitted"])
+		}
+
+		for _, limit := range []float64{0, 1000} {
+			result, _ := call(map[string]any{"max_diff_cells": limit})
+			assertPerceptualPathDDiffCells(t, result)
+			if _, ok := result["diff_cells_omitted"]; ok {
+				t.Errorf("max_diff_cells=%v: diff_cells_omitted should be absent, got %v", limit, result["diff_cells_omitted"])
+			}
+		}
+
+		limited, _ := call(map[string]any{"max_diff_cells": 32.0})
+		cells, ok := limited["diff_cells"].([]interface{})
+		if !ok || len(cells) != 32 {
+			t.Fatalf("Expected 32 diff_cells with max_diff_cells=32, got %v", limited["diff_cells"])
+		}
+		if fmt.Sprint(cells) != fmt.Sprint(fullCells[:32]) {
+			t.Errorf("Expected the first 32 cells of the full list, got %v", cells)
+		}
+		if limited["diff_cells_omitted"] != float64(96) {
+			t.Errorf("diff_cells_omitted=%v, want 96", limited["diff_cells_omitted"])
+		}
+		if limited["diff_blocks"] != full["diff_blocks"] {
+			t.Errorf("diff_blocks=%v, want unchanged %v", limited["diff_blocks"], full["diff_blocks"])
+		}
+		if limited["diff_region"] != full["diff_region"] {
+			t.Errorf("diff_region=%v, want unchanged %v", limited["diff_region"], full["diff_region"])
+		}
+
+		_, resNeg := call(map[string]any{"max_diff_cells": -1.0})
+		if !resNeg.IsError {
+			t.Fatalf("Expected error for max_diff_cells=-1")
+		}
+		if msg := resNeg.Content[0].(mcp.TextContent).Text; msg != "max_diff_cells must be >= 0 (0 = unlimited)." {
+			t.Errorf("unexpected error message: %q", msg)
+		}
+	})
+
 	// generate_diff=false で差分画像の生成を省略し、temp ファイルを作らない
 	t.Run("Perceptual_GenerateDiff_False", func(t *testing.T) {
 		req := mcp.CallToolRequest{
@@ -6237,6 +6302,7 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			{"layout_tree", "ignore_region", "0,0,10,10", false, ""},
 			{"layout_tree", "count_extra_web", true, false, ""},
 			{"layout_tree", "max_details", 2.0, false, ""},
+			{"layout_tree", "max_diff_cells", 2.0, true, ""},
 			{"layout_tree", "pass_rate", 90.0, false, ""},
 			{"layout_tree", "threshold", 0.15, false, ""},
 			// perceptual: レイアウト入力・layout_tree 専用パラメータは非対応
@@ -6257,6 +6323,7 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			{"perceptual", "generate_diff", false, false, ""},
 			{"perceptual", "diff_on_mismatch", true, false, ""},
 			{"perceptual", "diff_image_content", true, false, ""},
+			{"perceptual", "max_diff_cells", 2.0, false, ""},
 			// strict: レイアウト入力・layout_tree 専用パラメータは非対応
 			{"strict", "figma_layout", figmaLayout, true, ""},
 			{"strict", "figma_layout_path", "/tmp/nonexistent.json", true, ""},
@@ -6265,6 +6332,7 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			{"strict", "ignore_nodes", "nav", true, " (use 'ignore_region' instead)"},
 			{"strict", "count_extra_web", true, true, ""},
 			{"strict", "max_details", 2.0, true, ""},
+			{"strict", "max_diff_cells", 2.0, true, ""},
 			{"strict", "pass_rate", 90.0, true, " (use 'min_match' instead)"},
 			// strict: 対応パラメータはエラーにならない
 			{"strict", "max_diff_pixels", 100000.0, false, ""},
@@ -6289,6 +6357,7 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			{"layout_integrity", "diff_image_content", true, true, ""},
 			{"layout_integrity", "count_extra_web", true, true, ""},
 			{"layout_integrity", "max_details", 2.0, false, ""},
+			{"layout_integrity", "max_diff_cells", 2.0, true, ""},
 			{"layout_integrity", "ignore_nodes", "#page", false, ""},
 			{"layout_integrity", "ignore_region", "0,0,10,10", false, ""},
 			{"layout_integrity", "viewport_width", 768.0, false, ""},
@@ -7906,6 +7975,8 @@ func TestTypedArgHelpers(t *testing.T) {
 			{"max_diff_pixels", math.Inf(1)},
 			{"max_details", math.NaN()},
 			{"max_details", math.Inf(1)},
+			{"max_diff_cells", math.NaN()},
+			{"max_diff_cells", math.Inf(1)},
 		}
 		for _, tc := range cases {
 			req := reqWithArgs(map[string]any{tc.key: tc.val})
@@ -7913,7 +7984,7 @@ func TestTypedArgHelpers(t *testing.T) {
 			switch tc.key {
 			case "threshold", "min_match", "viewport_width":
 				_, err = floatArg(req, tc.key, 0)
-			case "max_diff_pixels", "max_details":
+			case "max_diff_pixels", "max_details", "max_diff_cells":
 				_, err = intArg(req, tc.key, 0)
 			}
 			if err == nil {
@@ -8710,7 +8781,7 @@ func TestModeParamSupportMatchesToolSchema(t *testing.T) {
 // integer 型で宣言され、小数を送れないスキーマであることを固定する。
 func TestIntegerParamsSchemaType(t *testing.T) {
 	props := newCompareDesignTool().InputSchema.Properties
-	for _, param := range []string{"max_details", "max_diff_pixels"} {
+	for _, param := range []string{"max_details", "max_diff_pixels", "max_diff_cells"} {
 		raw, ok := props[param]
 		if !ok {
 			t.Errorf("InputSchema.Properties missing %q", param)

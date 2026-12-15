@@ -135,6 +135,7 @@ Go サーバーのツールの JSON Schema では `figma_layout` / `web_layout` 
 | `viewport_height` | number | `layout_integrity` | 0 より大 | 1024 | CSS ピクセルのビューポート高さ。指定時は `viewport_preset` の高さを上書きする。 |
 | `count_extra_web` | boolean | `layout_tree` | true / false | false | `true` の場合、どの Figma ノードにもマッチしなかった Web ノード（実装側の余分な要素）を一致率の分母に加算して一致率を下げる。 |
 | `max_details` | integer | `layout_tree` / `layout_integrity` | 0 以上 | 0 | `details` 行の最大件数。0（未指定）は無制限。1 以上のとき先頭から指定件数に切り詰め、末尾に `... and N more details omitted (max_details=M)` を付ける。`layout_tree` は加えて `mismatched_pairs` / `mismatched_nodes` / `extra_web_nodes` も同じ件数に切り詰め、省略時は `mismatched_pairs_omitted` / `extra_web_nodes_omitted` を返す（`extra_web_count` は実件数のまま。`ignored_nodes` は `ignored_count` と一致させるため対象外）。`layout_integrity` は `details` と `issues` を同じ件数に切り詰め、省略時は `issues_omitted` を返す（`issue_count` は実件数のまま）。 |
+| `max_diff_cells` | integer | `perceptual` | 0 以上 | 0 | `diff_cells` の最大件数。0（未指定）は無制限。1 以上のとき先頭（行優先順）から指定件数に切り詰め、省略した件数を `diff_cells_omitted` で返す。`diff_blocks` / `total_blocks` / `diff_region` は影響を受けず、全不一致セルを表す。CLI では `--max-diff-cells` に対応する。 |
 | `max_matched_details` | integer | `layout_tree` | 0 以上 | 20（未指定時） | `details` の一致ペア行（`Matched: '…' ↔ '…'`）の最大件数。未指定時は 20。超過時は先頭から指定件数を残し、末尾に `... and N more matched pairs omitted (max_matched_details=M)` を付ける。明示的な 0 は無制限。`matched_nodes` / `matched_pairs` は全件のまま返す。`max_details` とは独立に適用され、`max_details` の切り詰めはその後に行われる。CLI では `--max-matched-details` に対応する。 |
 | `generate_diff` | boolean | `perceptual` / `strict` | true / false | true | `false` の場合は差分画像の PNG/base64 化を行わず、`diff_image` は空文字列で返される。`strict` の `diff_regions` は in-memory マスクから算出するため `false` でも返る。 |
 | `diff_on_mismatch` | boolean | `perceptual` / `strict` | true / false | false | `true` かつ判定が `success` の場合、応答の `diff_image` を空文字列にする（失敗時の分析用に差分画像は残しつつ、成功時のトークン消費を抑える）。`generate_diff=false` のときはもともと空。 |
@@ -262,6 +263,7 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 | `warnings` | string[] | 非空時のみ | 一様画像・アスペクト比差、および `ignore_region` 指定時の画像サイズ差など。`status` / `match_rate` は変えない。 |
 | `out_of_bounds_regions` | string[] | 非空時のみ | 画像と交差しない `ignore_region`。 |
 | `diff_cells` | object[] | 非空時のみ | 不一致セルの `{grid_x, grid_y}`（16x16、0–15）。 |
+| `diff_cells_omitted` | number | 切り詰め時のみ | `diff_cells` から省略した件数（`max_diff_cells` > 0 かつ不一致セル数が上限超のとき）。 |
 | `diff_region` | string | 非空時のみ | 不一致セルの bounding box（画像 A の `"x,y,w,h"`）。 |
 
 ### `strict`
@@ -349,7 +351,7 @@ base64 -w0 a.png | ./design-compare --mode strict --image-a-base64 - --image-b b
 
 既定では応答 JSON の `diff_image` に base64 PNG が入ります。ターミナルや CI で合否だけを見る場合は `--generate-diff=false`、不一致時だけ画像が欲しい場合は `--diff-on-mismatch` を使ってください（CLI の既定値は MCP と同じで変えていません）。
 
-主なフラグ: `--mode` / `--image-a` / `--image-b` / `--image-a-base64` / `--image-b-base64` / `--image-a-base64-file` / `--image-b-base64-file` / `--figma-layout` / `--web-layout` / `--figma-layout-file` / `--web-layout-file` / `--threshold` / `--min-match` / `--pass-rate` / `--max-diff-pixels` / `--include-aa` / `--ignore-region` / `--generate-diff` / `--viewport-preset` / `--viewport-width` / `--viewport-height` / `--ignore-nodes` / `--count-extra-web` / `--max-details` / `--diff-on-mismatch` / `--diff-image-content` / `--diff-image-out` / `--diff-out` / `--fail-on-warnings` / `--version`
+主なフラグ: `--mode` / `--image-a` / `--image-b` / `--image-a-base64` / `--image-b-base64` / `--image-a-base64-file` / `--image-b-base64-file` / `--figma-layout` / `--web-layout` / `--figma-layout-file` / `--web-layout-file` / `--threshold` / `--min-match` / `--pass-rate` / `--max-diff-pixels` / `--include-aa` / `--ignore-region` / `--generate-diff` / `--viewport-preset` / `--viewport-width` / `--viewport-height` / `--ignore-nodes` / `--count-extra-web` / `--max-details` / `--max-diff-cells` / `--diff-on-mismatch` / `--diff-image-content` / `--diff-image-out` / `--diff-out` / `--fail-on-warnings` / `--version`
 
 真偽値フラグは `--include-aa`（値なしで true）または `--generate-diff=false` の形式で指定し、空白区切りの値（例: `--generate-diff false`）は受け付けません。位置引数や解釈できなかった引数はエラーになります。
 
@@ -519,6 +521,7 @@ pi remove npm:design-compare   # アンインストール
 | `ignore_nodes` | `layout_tree`, `layout_integrity` |
 | `count_extra_web` / `pass_rate` / `absolute_tolerance_px` / `max_matched_details` | `layout_tree` |
 | `max_details` | `layout_tree`, `layout_integrity` |
+| `max_diff_cells` | `perceptual` |
 | `ignore_region` | `layout_tree`, `perceptual`, `strict`, `layout_integrity` |
 | `generate_diff` / `diff_on_mismatch` / `diff_image_content` / `min_match` | `perceptual`, `strict` |
 | `max_diff_pixels` / `include_aa` | `strict` |

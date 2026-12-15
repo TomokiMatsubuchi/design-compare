@@ -129,6 +129,10 @@ func newCompareDesignTool() mcp.Tool {
 			mcp.Min(0),
 			mcp.Description("For 'layout_tree' and 'layout_integrity' modes: maximum number of detail lines to return (default 0 = unlimited). When greater than 0, the leading lines (summary first) are kept up to this count and a final omit line is appended ('... and N more details omitted'). In 'layout_tree', mismatched_pairs / mismatched_nodes / extra_web_nodes are also truncated to the same cap with mismatched_pairs_omitted / extra_web_nodes_omitted reporting how many were dropped (ignored_nodes is not truncated so it stays aligned with ignored_count). Useful to keep large layout comparisons from flooding the MCP client context. In 'layout_integrity', 'details' and 'issues' are truncated to the same cap with issues_omitted reporting how many issues were dropped; 'issue_count' stays the full count so pass/fail and total size remain visible."),
 		),
+		mcp.WithInteger("max_diff_cells",
+			mcp.Min(0),
+			mcp.Description("For 'perceptual' mode only: maximum number of diff_cells entries to return (default 0 = unlimited). When greater than 0, the leading cells (row-major order) are kept up to this count and diff_cells_omitted reports how many were dropped. diff_blocks, total_blocks and diff_region are not affected and still describe all differing cells."),
+		),
 		mcp.WithInteger("max_matched_details",
 			mcp.Min(0),
 			mcp.Description("For 'layout_tree' mode only: maximum number of 'Matched:' lines in 'details' (default 20 when omitted). When the matched-pair count exceeds the cap, the leading lines are kept and a final '... and N more matched pairs omitted' line is appended; 'matched_nodes' and 'matched_pairs' always report the full count. Explicit 0 = unlimited. Passing it in another mode is rejected as an unsupported parameter."),
@@ -561,6 +565,7 @@ var modeParamSupport = map[string]map[string]bool{
 	"ignore_region":         {"layout_tree": true, "perceptual": true, "strict": true, "layout_integrity": true},
 	"count_extra_web":       {"layout_tree": true},
 	"max_details":           {"layout_tree": true, "layout_integrity": true},
+	"max_diff_cells":        {"perceptual": true},
 	"max_matched_details":   {"layout_tree": true},
 	"generate_diff":         {"perceptual": true, "strict": true},
 	"diff_on_mismatch":      {"perceptual": true, "strict": true},
@@ -1189,11 +1194,20 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
+		maxDiffCells, err := intArg(request, "max_diff_cells", 0)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		if maxDiffCells < 0 {
+			return mcp.NewToolResultError("max_diff_cells must be >= 0 (0 = unlimited)."), nil
+		}
 
 		matchRate, diffBlocks, diffImage, outOfBounds, warnings, diffCells, diffRegion, err := comparator.CalculateLayoutSimilarityWithDiff(imgA, imgB, generateDiff, ignoreRegions)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Perceptual comparison failed: %v", err)), nil
 		}
+		// diff_cells のみ max_diff_cells 件に切り詰める（diff_blocks / diff_region は全セルのまま）。
+		diffCells, diffCellsOmitted := comparator.LimitDiffCells(diffCells, maxDiffCells)
 		status := "success"
 		if comparator.RoundMatchRateDisplay(matchRate) < minMatchRate {
 			status = "mismatch"
@@ -1252,6 +1266,9 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		// (画像ペイロードなしで修正箇所を特定するため。Issue #186)。
 		if len(diffCells) > 0 {
 			responseMap["diff_cells"] = diffCells
+		}
+		if diffCellsOmitted > 0 {
+			responseMap["diff_cells_omitted"] = diffCellsOmitted
 		}
 		// 不一致セルの bounding box（画像 A のピクセル座標 "x,y,w,h"）。
 		// テキストだけのクライアントでも差分の場所を絞り込める (Issue #253)。
