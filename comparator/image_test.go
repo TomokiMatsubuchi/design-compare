@@ -1357,3 +1357,50 @@ func TestMaxImageBase64Bytes(t *testing.T) {
 		t.Errorf("MaxImageBase64Bytes (%d) must exceed MaxInputFileBytes (%d)", MaxImageBase64Bytes, MaxInputFileBytes)
 	}
 }
+
+func TestLimitDiffCells(t *testing.T) {
+	cells := []DiffCell{{GridX: 0, GridY: 0}, {GridX: 1, GridY: 0}, {GridX: 2, GridY: 0}, {GridX: 0, GridY: 1}}
+
+	t.Run("max_2_truncates_keeping_leading_cells", func(t *testing.T) {
+		got, omitted := LimitDiffCells(cells, 2)
+		if omitted != 2 {
+			t.Fatalf("omitted=%d, want 2", omitted)
+		}
+		if !reflect.DeepEqual(got, cells[:2]) {
+			t.Errorf("got %#v, want %#v", got, cells[:2])
+		}
+	})
+
+	t.Run("zero_keeps_all", func(t *testing.T) {
+		got, omitted := LimitDiffCells(cells, 0)
+		if omitted != 0 {
+			t.Fatalf("omitted=%d, want 0", omitted)
+		}
+		if !reflect.DeepEqual(got, cells) {
+			t.Errorf("got %#v, want %#v", got, cells)
+		}
+	})
+
+	t.Run("cap_at_or_above_len_keeps_all", func(t *testing.T) {
+		for _, c := range []int{len(cells), len(cells) + 1} {
+			got, omitted := LimitDiffCells(cells, c)
+			if omitted != 0 {
+				t.Fatalf("cap=%d omitted=%d, want 0", c, omitted)
+			}
+			if !reflect.DeepEqual(got, cells) {
+				t.Errorf("cap=%d got %#v, want %#v", c, got, cells)
+			}
+		}
+	})
+
+	t.Run("nil_or_empty_unchanged", func(t *testing.T) {
+		got, omitted := LimitDiffCells(nil, 2)
+		if got != nil || omitted != 0 {
+			t.Errorf("nil input: got %#v omitted=%d", got, omitted)
+		}
+		got, omitted = LimitDiffCells([]DiffCell{}, 2)
+		if len(got) != 0 || omitted != 0 {
+			t.Errorf("empty input: got %#v omitted=%d", got, omitted)
+		}
+	})
+}

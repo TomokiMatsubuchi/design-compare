@@ -188,7 +188,7 @@ func TestParseCLIArgsOmitsUnsetFlags(t *testing.T) {
 		"figma_layout", "web_layout",
 		"figma_layout_path", "web_layout_path",
 		"viewport_preset", "viewport_width", "viewport_height", "ignore_nodes",
-		"count_extra_web", "max_details", "diff_on_mismatch", "diff_image_content",
+		"count_extra_web", "max_details", "max_diff_cells", "diff_on_mismatch", "diff_image_content",
 	} {
 		if _, ok := got[key]; ok {
 			t.Errorf("unset flag %s should not be in args: %v", key, got)
@@ -258,6 +258,20 @@ func TestCLIExposesEveryToolParam(t *testing.T) {
 		if _, ok := modeParamSupport[param]; !ok {
 			t.Errorf("mcpParamToCLIFlag maps %s to %s but compare_design has no such param", param, flagName)
 		}
+	}
+}
+
+func TestParseCLIArgsMapsMaxDiffCells(t *testing.T) {
+	var stderr bytes.Buffer
+	got, _, err := parseCLIArgs([]string{
+		"--mode", "perceptual", "--image-a", "a.png", "--image-b", "b.png",
+		"--max-diff-cells", "32",
+	}, io.Discard, &stderr)
+	if err != nil {
+		t.Fatalf("parseCLIArgs: %v", err)
+	}
+	if got["max_diff_cells"] != 32 {
+		t.Errorf("max_diff_cells=%v, want 32", got["max_diff_cells"])
 	}
 }
 

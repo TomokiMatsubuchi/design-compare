@@ -47,6 +47,7 @@ var mcpParamToCLIFlag = map[string]string{
 	"ignore_nodes":          "--ignore-nodes",
 	"count_extra_web":       "--count-extra-web",
 	"max_details":           "--max-details",
+	"max_diff_cells":        "--max-diff-cells",
 	"max_matched_details":   "--max-matched-details",
 	"diff_on_mismatch":      "--diff-on-mismatch",
 	"diff_image_content":    "--diff-image-content",
@@ -445,6 +446,7 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	ignoreNodes := fs.String("ignore-nodes", "", "Comma-separated node ids/names/selectors to exclude, or a JSON array of strings (maps to ignore_nodes)")
 	countExtraWeb := fs.Bool("count-extra-web", false, "Count unmatched Web nodes in layout_tree match rate (maps to count_extra_web)")
 	maxDetails := fs.Int("max-details", 0, "Max details lines for layout_tree and layout_integrity; 0 = unlimited (maps to max_details)")
+	maxDiffCells := fs.Int("max-diff-cells", 0, "Max diff_cells entries for perceptual; 0 = unlimited (maps to max_diff_cells)")
 	maxMatchedDetails := fs.Int("max-matched-details", 0, "Max 'Matched:' lines in layout_tree details; omitted = default 20, explicit 0 = unlimited (maps to max_matched_details)")
 	diffOnMismatch := fs.Bool("diff-on-mismatch", false, "Only generate diff image on mismatch in perceptual/strict (maps to diff_on_mismatch)")
 	// MCP と同じ引数名を受け付けるための対称性フラグ。CLI の出力は JSON テキスト
@@ -535,6 +537,8 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 			toolArgs["count_extra_web"] = *countExtraWeb
 		case "max-details":
 			toolArgs["max_details"] = *maxDetails
+		case "max-diff-cells":
+			toolArgs["max_diff_cells"] = *maxDiffCells
 		case "max-matched-details":
 			toolArgs["max_matched_details"] = *maxMatchedDetails
 		case "diff-on-mismatch":

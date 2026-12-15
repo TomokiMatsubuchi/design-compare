@@ -206,7 +206,7 @@ test("index.ts layout/ignore parameters accept a native array in addition to a s
 
 test("index.ts integer parameters are declared as Type.Integer", () => {
   const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "index.ts"), "utf-8");
-  for (const name of ["max_details", "max_diff_pixels"]) {
+  for (const name of ["max_details", "max_diff_pixels", "max_diff_cells"]) {
     const marker = `${name}: Type.Optional(`;
     const start = source.indexOf(marker);
     assert.ok(start >= 0, `${name} must be declared as ${name}: Type.Optional(`);
