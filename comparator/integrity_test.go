@@ -622,6 +622,51 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 	})
 
+	// '.*' / '#*' は clean 側が空になるため raw 側だけで判定し、全ノード除外にしない。
+	// '*' 単独は全ノード除外のまま (Issue #1110)。
+	t.Run("ignore_nodes_symbol_star_not_all", func(t *testing.T) {
+		web := `[{"selector":"#a","x":0,"y":0,"w":100,"h":100},{"selector":".card","x":0,"y":0,"w":50,"h":50}]`
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{".*"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Status == "skipped" || res.IgnoredCount != 1 || len(res.UnmatchedIgnores) != 0 {
+			t.Fatalf("got %#v", res)
+		}
+		if want := []string{"web:.card"}; !stringSlicesEqual(res.IgnoredNodes, want) {
+			t.Fatalf("IgnoredNodes=%v want %v", res.IgnoredNodes, want)
+		}
+
+		web2 := `[{"selector":"#a","x":0,"y":0,"w":100,"h":100},{"selector":"div.card","x":0,"y":0,"w":50,"h":50}]`
+		hash, err := CheckLayoutIntegrity(web2, 768, 1024, []string{"#*"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hash.Status == "skipped" {
+			t.Fatalf("got %#v", hash)
+		}
+		if want := []string{"web:#a"}; !stringSlicesEqual(hash.IgnoredNodes, want) {
+			t.Fatalf("IgnoredNodes=%v want %v", hash.IgnoredNodes, want)
+		}
+
+		noHash := `[{"selector":"div.card","x":0,"y":0,"w":100,"h":100},{"selector":".card","x":0,"y":0,"w":50,"h":50}]`
+		unmatched, err := CheckLayoutIntegrity(noHash, 768, 1024, []string{"#*"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if unmatched.IgnoredCount != 0 || len(unmatched.UnmatchedIgnores) != 1 || unmatched.UnmatchedIgnores[0] != "#*" {
+			t.Fatalf("got %#v", unmatched)
+		}
+
+		all, err := CheckLayoutIntegrity(web, 768, 1024, []string{"*"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if all.Status != "skipped" || all.IgnoredCount != 2 {
+			t.Fatalf("got %#v", all)
+		}
+	})
+
 	t.Run("ignore_region_by_center", func(t *testing.T) {
 		web := `[{"selector":"#page","x":0,"y":0,"w":100,"h":50},{"selector":"#wide","x":0,"y":0,"w":900,"h":50}]`
 		// #wide center is (450, 25)

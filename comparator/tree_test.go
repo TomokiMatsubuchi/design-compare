@@ -885,6 +885,79 @@ func TestLayoutTree_IgnoreNodesWildcard(t *testing.T) {
 			t.Errorf("Expected unmatched_ignores=[ad-*-1], got %v", result.UnmatchedIgnores)
 		}
 	})
+
+	t.Run("dot_star_does_not_match_all", func(t *testing.T) {
+		// '.*' cleans to an empty prefix; only the raw prefix '.' applies, so
+		// just the two '.ad-banner-*' Web selectors are excluded (Issue #1110).
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{".*"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.IgnoredCount != 2 {
+			t.Errorf("Expected IgnoredCount=2 (web .ad-banner-* only), got %d", result.IgnoredCount)
+		}
+		want := []string{"web:.ad-banner-1", "web:.ad-banner-2"}
+		if !stringSlicesEqual(result.IgnoredNodes, want) {
+			t.Errorf("Expected IgnoredNodes=%v, got %v", want, result.IgnoredNodes)
+		}
+		if result.Status == "skipped" {
+			t.Errorf("Expected status other than 'skipped' for '.*', got '%s'", result.Status)
+		}
+		if len(result.UnmatchedIgnores) != 0 {
+			t.Errorf("Expected no unmatched_ignores for '.*', got %v", result.UnmatchedIgnores)
+		}
+	})
+
+	t.Run("hash_star_does_not_match_all", func(t *testing.T) {
+		// '#*' only matches the raw prefix '#': the Web '#header' alone.
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"#*"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.IgnoredCount != 1 {
+			t.Errorf("Expected IgnoredCount=1 (web #header only), got %d", result.IgnoredCount)
+		}
+		if result.Status == "skipped" {
+			t.Errorf("Expected status other than 'skipped' for '#*', got '%s'", result.Status)
+		}
+		if len(result.UnmatchedIgnores) != 0 {
+			t.Errorf("Expected no unmatched_ignores for '#*', got %v", result.UnmatchedIgnores)
+		}
+	})
+
+	t.Run("symbol_star_without_match_reported", func(t *testing.T) {
+		// With no value starting with '#', '#*' excludes nothing and is
+		// reported in unmatched_ignores instead of always counting as matched.
+		webNoHash := `[
+			{"selector":"header","x":0,"y":0,"w":1000,"h":100},
+			{"selector":".ad-banner-1","x":400,"y":400,"w":200,"h":80},
+			{"selector":".ad-banner-2","x":400,"y":500,"w":200,"h":80}
+		]`
+		result, err := CompareLayoutTrees(figmaJSON, webNoHash, tolerance, tolerance, passRate, []string{"#*"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.IgnoredCount != 0 {
+			t.Errorf("Expected IgnoredCount=0 for '#*' without '#' nodes, got %d", result.IgnoredCount)
+		}
+		if len(result.UnmatchedIgnores) != 1 || result.UnmatchedIgnores[0] != "#*" {
+			t.Errorf("Expected unmatched_ignores=[#*], got %v", result.UnmatchedIgnores)
+		}
+	})
+
+	t.Run("bare_star_matches_all", func(t *testing.T) {
+		// '*' alone keeps its match-all meaning.
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"*"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.IgnoredCount != 6 {
+			t.Errorf("Expected IgnoredCount=6 for '*', got %d", result.IgnoredCount)
+		}
+		if result.Status != "skipped" {
+			t.Errorf("Expected status 'skipped' for '*', got '%s'", result.Status)
+		}
+	})
 }
 
 // TestLayoutTree_IgnoredParentKeepsRelativeCoords verifies that excluding a
