@@ -1525,6 +1525,14 @@ func TestLayoutTree_DuplicateIdentifiers(t *testing.T) {
 		if len(unique.DuplicateSelectors) != 0 || len(dup.DuplicateIDs) != 0 {
 			t.Errorf("Expected empty duplicate_selectors/duplicate_ids (unique=%v dupIDs=%v)", unique.DuplicateSelectors, dup.DuplicateIDs)
 		}
+		// Issue #1079: 要約行に重複件数と先勝ち解決を注記し、重複が無ければ付けない。
+		const note = "1 selector(s) appear more than once; parent resolution uses the first occurrence."
+		if len(dup.Details) == 0 || !strings.HasSuffix(dup.Details[0], " "+note) {
+			t.Errorf("Expected summary to end with %q, got %v", note, dup.Details)
+		}
+		if len(unique.Details) == 0 || strings.Contains(unique.Details[0], "appear more than once") {
+			t.Errorf("Expected no duplicate note for unique selectors, got %v", unique.Details)
+		}
 		if dup.MatchRate != unique.MatchRate {
 			t.Errorf("Expected match_rate unchanged by duplicate warning (dup=%.2f unique=%.2f)", dup.MatchRate, unique.MatchRate)
 		}
@@ -1579,6 +1587,9 @@ func TestLayoutTree_DuplicateIdentifiers(t *testing.T) {
 			result.DuplicateWebSelectors[0] != ".card" ||
 			result.DuplicateWebSelectors[1] != ".row" {
 			t.Errorf("Expected duplicate_web_selectors=[.card .row], got %v", result.DuplicateWebSelectors)
+		}
+		if !strings.Contains(result.Details[0], " 2 selector(s) appear more than once; parent resolution uses the first occurrence.") {
+			t.Errorf("Expected summary to count 2 duplicate selectors, got %q", result.Details[0])
 		}
 	})
 
