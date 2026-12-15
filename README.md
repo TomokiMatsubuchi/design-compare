@@ -191,7 +191,7 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 
 ## 3. レスポンスフィールド (`compare_design`)
 
-`compare_design` の成功時レスポンス（ツール実行エラーではない JSON）のフィールドをモード別に示します。合否分岐やリトライは文字列の `match_rate`（例: `"100.00%"`）ではなく数値の `match_rate_value`（0.0–100.0）と `status` を使ってください。
+`compare_design` の成功時レスポンス（ツール実行エラーではない JSON）のフィールドをモード別に示します。合否は `status` が唯一の判定です。`match_rate`（例: `"100.00%"`）は表示用文字列なのでパースしないでください。数値の一致率が必要なときは、判定と同じ値を見たいなら `judged_match_rate`、丸め前の生値を見たいなら `match_rate_value` を使ってください。
 
 ### `status` の取りうる値
 
@@ -210,10 +210,11 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 | `status` | string | 上記の合否。 |
 | `mode` | string | 実行したモード名。 |
 | `match_rate` | string | 一致率の表示用文字列（`%.2f%%`）。パースせず表示に使う。 |
-| `match_rate_value` | number | 一致率（0.0–100.0）。`pass_rate` / `min_match` と直接大小比較できる。 |
+| `match_rate_value` | number | 丸め前の一致率の生値（0.0–100.0）。合否は小数第2位に丸めた値で判定するため、丸め帯では `pass_rate` / `min_match` との大小比較が `status` と食い違うことがある。合否の再判定には使わない。 |
+| `judged_match_rate` | number | 合否判定に実際に使った一致率（`match_rate_value` を小数第2位に丸めた値、`match_rate` の表示桁と同じ）。`pass_rate` / `min_match` と直接大小比較できる。 |
 | `details` | string / string[] | 人間向けの補足。`layout_tree` は文字列配列、画像モードも配列。 |
 
-`layout_integrity` は Figma 比較ではないため `match_rate` / `match_rate_value` を返しません（`status` / `mode` / `details` は返す）。
+`layout_integrity` は Figma 比較ではないため `match_rate` / `match_rate_value` / `judged_match_rate` を返しません（`status` / `mode` / `details` は返す）。
 
 ### `layout_tree`
 

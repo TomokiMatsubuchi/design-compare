@@ -2339,6 +2339,10 @@ func TestRoundMatchRateDisplay(t *testing.T) {
 	if got := RoundMatchRateDisplay(98.046875); got != 98.05 {
 		t.Errorf("RoundMatchRateDisplay(98.046875)=%v, want 98.05", got)
 	}
+	// Issue #1086 の例: 64x64 で 1px 差 (99.9755859375%) は 99.98 に丸まる
+	if got := RoundMatchRateDisplay(99.9755859375); got != 99.98 {
+		t.Errorf("RoundMatchRateDisplay(99.9755859375)=%v, want 99.98", got)
+	}
 }
 
 // TestRelativeCoords pins the shared relative-coordinate rule that

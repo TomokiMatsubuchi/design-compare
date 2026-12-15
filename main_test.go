@@ -676,6 +676,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		if got, want := resultRounded["match_rate_value"], float64(2)/3*100; got != want {
 			t.Errorf("Expected raw match_rate_value=%v, got %v", want, got)
 		}
+		if got := resultRounded["judged_match_rate"]; got != 66.67 {
+			t.Errorf("Expected judged_match_rate=66.67 (rounded value used for the verdict), got %v", got)
+		}
 	})
 
 	// =================================================================
@@ -4421,6 +4424,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		if result["status"] != "success" {
 			t.Errorf("Expected success when displayed match_rate equals min_match=98.05, got status=%v", result["status"])
 		}
+		if got := result["judged_match_rate"]; got != 98.05 {
+			t.Errorf("Expected judged_match_rate=98.05 (rounded value used for the verdict), got %v", got)
+		}
 	})
 
 	// Issue #647: details の Minimum required は合否に使う min_match を %.2f で表示する
@@ -5487,6 +5493,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 		if result["status"] != "success" {
 			t.Errorf("Expected success when displayed match_rate equals min_match=98, got status=%v value=%v", result["status"], result["match_rate_value"])
+		}
+		if got := result["judged_match_rate"]; got != 98.0 {
+			t.Errorf("Expected judged_match_rate=98 (rounded value used for the verdict), got %v", got)
 		}
 	})
 
