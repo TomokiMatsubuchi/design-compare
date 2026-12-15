@@ -1173,7 +1173,8 @@ type ignoreMatcher struct {
 }
 
 // newIgnoreMatcher は ignoreList から判定器を組み立てる。
-// 末尾 '*' はプレフィックス一致（raw + clean）、それ以外は完全一致（raw + clean）。
+// 末尾 '*' はプレフィックス一致（raw + 空でない clean）、それ以外は完全一致（raw + clean）。
+// '.*' / '#*' は clean 側が空になるため raw 側だけで判定する（'*' 単独は raw が空で全ノード一致のまま）。
 func newIgnoreMatcher(ignoreList []string) *ignoreMatcher {
 	m := &ignoreMatcher{
 		exact: make(map[string]bool),
@@ -1182,7 +1183,10 @@ func newIgnoreMatcher(ignoreList []string) *ignoreMatcher {
 	for _, item := range ignoreList {
 		if strings.HasSuffix(item, "*") {
 			prefix := strings.TrimSuffix(item, "*")
-			m.prefixes = append(m.prefixes, prefix, cleanNodeName(prefix))
+			m.prefixes = append(m.prefixes, prefix)
+			if cp := cleanNodeName(prefix); cp != "" {
+				m.prefixes = append(m.prefixes, cp)
+			}
 			continue
 		}
 		m.exact[item] = true
@@ -1231,13 +1235,13 @@ func isIgnored(v string, m map[string]bool, prefixes []string) bool {
 }
 
 // anyNodeValueHasPrefix はノード識別値の集合の中に、prefix（またはその
-// cleanNodeName 適用後の値）をプレフィックスとして持つ値が1つでも存在するかを
+// cleanNodeName 適用後の値。空でない場合のみ）をプレフィックスとして持つ値が1つでも存在するかを
 // 判定する。末尾 '*' の ignore エントリがどのノードにも一致しなかったかの
 // 判定（unmatched_ignores）に使う。
 func anyNodeValueHasPrefix(nodeValues map[string]bool, prefix string) bool {
 	cleanPrefix := cleanNodeName(prefix)
 	for v := range nodeValues {
-		if strings.HasPrefix(v, prefix) || strings.HasPrefix(v, cleanPrefix) {
+		if strings.HasPrefix(v, prefix) || (cleanPrefix != "" && strings.HasPrefix(v, cleanPrefix)) {
 			return true
 		}
 	}
