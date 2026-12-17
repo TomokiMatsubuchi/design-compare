@@ -737,6 +737,9 @@ func parseFigmaLayoutNodes(figmaJSON string) ([]FigmaNode, error) {
 		if err := validateRequiredLayoutKeys(raw, "Figma", i, requiredFigmaLayoutKeys); err != nil {
 			return nil, err
 		}
+		if err := validateNumericLayoutKeys(raw, "Figma", i); err != nil {
+			return nil, err
+		}
 		if nodes[i].ID == "" {
 			return nil, fmt.Errorf("Figma layout node at index %d has empty required field 'id'", i)
 		}
@@ -766,6 +769,9 @@ func parseWebLayoutNodes(webJSON string) ([]WebNode, error) {
 			return nil, fmt.Errorf("failed to parse Web layout JSON at element %d: %w", i, rewriteLayoutShapeError("web_layout", i, err))
 		}
 		if err := validateRequiredLayoutKeys(raw, "Web", i, requiredWebLayoutKeys); err != nil {
+			return nil, err
+		}
+		if err := validateNumericLayoutKeys(raw, "Web", i); err != nil {
 			return nil, err
 		}
 		if nodes[i].Selector == "" {
@@ -800,6 +806,24 @@ func validateRequiredLayoutKeys(raw json.RawMessage, side string, index int, key
 				}
 			}
 			return fmt.Errorf("%s layout node at index %d is missing required field '%s'", side, index, key)
+		}
+	}
+	return nil
+}
+
+// numericLayoutKeys は JSON number 必須の座標キー。json.Unmarshal は null を
+// エラーにせず 0 のままにするため、キー存在確認の後に null を別途拒否する。
+// 文字列・真偽値・配列は Unmarshal 側（rewriteLayoutShapeError）で弾かれる。
+var numericLayoutKeys = []string{"x", "y", "w", "h"}
+
+func validateNumericLayoutKeys(raw json.RawMessage, side string, index int) error {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return fmt.Errorf("%s layout node at index %d is not a JSON object: %w", side, index, err)
+	}
+	for _, key := range numericLayoutKeys {
+		if isJSONNull(obj[key]) {
+			return fmt.Errorf("%s layout node at index %d has non-numeric value for '%s' (got null); geometry keys must be JSON numbers", side, index, key)
 		}
 	}
 	return nil
