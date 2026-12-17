@@ -1216,7 +1216,9 @@ type ignoreMatcher struct {
 }
 
 // newIgnoreMatcher は ignoreList から判定器を組み立てる。
-// 末尾 '*' はプレフィックス一致（raw + 空でない clean）、それ以外は完全一致（raw + clean）。
+// 末尾 '*' はプレフィックス一致（raw + 空でない clean）、それ以外は完全一致（raw のみ）。
+// '.' / '#' 付きエントリは接頭辞を落とした形を登録しないため、'#card' は '.card' / 'card' に一致しない (Issue #1127)。
+// マーカーなしエントリは matches がノード値の clean 形も引くため、ノード側の '.x' / '#x' にも一致する。
 // '.*' / '#*' は clean 側が空になるため raw 側だけで判定する（'*' 単独は raw が空で全ノード一致のまま）。
 func newIgnoreMatcher(ignoreList []string) *ignoreMatcher {
 	m := &ignoreMatcher{
@@ -1233,7 +1235,6 @@ func newIgnoreMatcher(ignoreList []string) *ignoreMatcher {
 			continue
 		}
 		m.exact[item] = true
-		m.exact[cleanNodeName(item)] = true
 	}
 	return m
 }
@@ -1245,6 +1246,7 @@ func (m *ignoreMatcher) matches(value string) bool {
 }
 
 // unmatched はどのノードにも一致しなかった ignore エントリを指定順で返す。
+// nodeValues はノード値の raw と clean を含み、完全一致エントリは raw のまま引く。
 // 末尾 '*' のプレフィックスエントリは、プレフィックスに一致するノードが
 // 1つも無い場合のみ報告する。
 func (m *ignoreMatcher) unmatched(nodeValues map[string]bool) []string {
@@ -1256,7 +1258,7 @@ func (m *ignoreMatcher) unmatched(nodeValues map[string]bool) []string {
 			}
 			continue
 		}
-		if !nodeValues[item] && !nodeValues[cleanNodeName(item)] {
+		if !nodeValues[item] {
 			out = append(out, item)
 		}
 	}

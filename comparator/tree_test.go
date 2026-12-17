@@ -1025,6 +1025,75 @@ func TestLayoutTree_IgnoreNodesWildcard(t *testing.T) {
 	})
 }
 
+// TestLayoutTree_IgnoreNodesSymbolExact verifies that exact ignore_nodes
+// entries with a '.' / '#' marker match only that raw selector (Issue #1127):
+//
+//  1. hash_does_not_match_class   – '#card' excludes '#card' but not '.card'.
+//  2. class_does_not_match_hash   – '.card' excludes '.card' but not '#card'.
+//  3. bare_matches_both           – 'card' still matches both through the
+//     cleaned node values.
+//  4. marker_mismatch_unmatched   – '#missing' is reported in unmatched_ignores
+//     when only '.missing' exists.
+func TestLayoutTree_IgnoreNodesSymbolExact(t *testing.T) {
+	const tolerance = 0.15
+	const passRate = 98.0
+
+	figmaJSON := `[{"id":"1","name":"header","x":0,"y":0,"w":1000,"h":100}]`
+	webJSON := `[
+		{"selector":"#card","x":0,"y":0,"w":100,"h":100},
+		{"selector":".card","x":200,"y":0,"w":600,"h":100}
+	]`
+
+	t.Run("hash_does_not_match_class", func(t *testing.T) {
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"#card"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.IgnoredCount != 1 {
+			t.Errorf("Expected IgnoredCount=1 (web #card only), got %d", result.IgnoredCount)
+		}
+		for _, n := range result.IgnoredNodes {
+			if n == "web:.card" {
+				t.Errorf("Expected web:.card not to be ignored by '#card', got IgnoredNodes=%v", result.IgnoredNodes)
+			}
+		}
+		if len(result.UnmatchedIgnores) != 0 {
+			t.Errorf("Expected no unmatched_ignores for '#card', got %v", result.UnmatchedIgnores)
+		}
+	})
+
+	t.Run("class_does_not_match_hash", func(t *testing.T) {
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{".card"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if want := []string{"web:.card"}; !stringSlicesEqual(result.IgnoredNodes, want) {
+			t.Errorf("Expected IgnoredNodes=%v, got %v", want, result.IgnoredNodes)
+		}
+	})
+
+	t.Run("bare_matches_both", func(t *testing.T) {
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"card"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.IgnoredCount != 2 {
+			t.Errorf("Expected IgnoredCount=2 (web #card and .card), got %d", result.IgnoredCount)
+		}
+	})
+
+	t.Run("marker_mismatch_unmatched", func(t *testing.T) {
+		webMissing := `[{"selector":".missing","x":0,"y":0,"w":100,"h":100}]`
+		result, err := CompareLayoutTrees(figmaJSON, webMissing, tolerance, tolerance, passRate, []string{"#missing"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if len(result.UnmatchedIgnores) != 1 || result.UnmatchedIgnores[0] != "#missing" {
+			t.Errorf("Expected unmatched_ignores=[#missing], got %v", result.UnmatchedIgnores)
+		}
+	})
+}
+
 // TestLayoutTree_IgnoredParentKeepsRelativeCoords verifies that excluding a
 // parent via ignore_nodes still lets children use that parent's geometry for
 // relative comparison. Absolute px would mismatch because the Web tree is
