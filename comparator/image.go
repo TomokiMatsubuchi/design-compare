@@ -253,7 +253,7 @@ func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff,
 	}
 	imgA, _, err := image.Decode(bytes.NewReader(imgABytes))
 	if err != nil {
-		return 0, 0, 0, "", nil, "", nil, 0, nil, decodeImageError("design image", err)
+		return 0, 0, 0, "", nil, "", nil, 0, nil, decodeImageError("image A", err)
 	}
 
 	if err := ValidateImageSizeLimit(imgBBytes, "web screenshot"); err != nil {
@@ -261,7 +261,7 @@ func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff,
 	}
 	imgB, _, err := image.Decode(bytes.NewReader(imgBBytes))
 	if err != nil {
-		return 0, 0, 0, "", nil, "", nil, 0, nil, decodeImageError("web screenshot", err)
+		return 0, 0, 0, "", nil, "", nil, 0, nil, decodeImageError("image B", err)
 	}
 
 	normA, normB, err := ensureSameSize(imgA, imgB)
