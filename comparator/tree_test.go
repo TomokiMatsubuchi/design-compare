@@ -1568,6 +1568,25 @@ func TestLayoutTree_RequiredFieldsValidation(t *testing.T) {
 			wantSub:   []string{"Web layout node at index 0 is missing required field 'selector' (found 'id'; rename it to 'selector')"},
 		},
 		{
+			name:      "figma_null_x",
+			figmaJSON: `[{"id":"1","name":"a","x":null,"y":0,"w":10,"h":10}]`,
+			webJSON:   validWeb,
+			wantSub:   []string{"Figma layout node at index 0 has non-numeric value for 'x' (got null); geometry keys must be JSON numbers"},
+		},
+		{
+			name:      "web_null_w",
+			figmaJSON: validFigma,
+			webJSON:   `[{"selector":".a","x":0,"y":0,"w":null,"h":null}]`,
+			wantSub:   []string{"Web layout node at index 0 has non-numeric value for 'w' (got null); geometry keys must be JSON numbers"},
+		},
+		{
+			name:      "web_string_w",
+			figmaJSON: validFigma,
+			webJSON:   `[{"selector":".a","x":0,"y":0,"w":"10","h":10}]`,
+			wantSub:   []string{"web_layout field 'w' has the wrong JSON type (got string)"},
+			notSub:    []string{"cannot unmarshal"},
+		},
+		{
 			name:      "figma_empty_id",
 			figmaJSON: `[{"id":"","name":"Card","x":0,"y":0,"w":100,"h":50}]`,
 			webJSON:   validWeb,
