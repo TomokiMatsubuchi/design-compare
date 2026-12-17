@@ -262,8 +262,8 @@ func TestRunPixelMatch_UnsupportedFormatHint(t *testing.T) {
 		imgA, imgB  []byte
 		wantKeyword string
 	}{
-		{"svg_as_design_image", svgBytes, pngBytes, "failed to decode design image"},
-		{"svg_as_web_screenshot", pngBytes, svgBytes, "failed to decode web screenshot"},
+		{"svg_as_design_image", svgBytes, pngBytes, "failed to decode image A"},
+		{"svg_as_web_screenshot", pngBytes, svgBytes, "failed to decode image B"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// RunPixelMatch は10戻り値 (matchRate, totalPixels, diffPixels, diffImage,
@@ -298,7 +298,7 @@ func TestRunPixelMatch_CorruptImageOmitsFormatHint(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected decode error for truncated PNG bytes, got nil")
 	}
-	if !strings.Contains(err.Error(), "failed to decode design image") {
+	if !strings.Contains(err.Error(), "failed to decode image A") {
 		t.Errorf("expected decode error prefix, got %q", err.Error())
 	}
 	if strings.Contains(err.Error(), UnsupportedImageFormatHint) {
@@ -1040,7 +1040,7 @@ func TestRunPixelMatch_DecodeErrorListsSupportedFormats(t *testing.T) {
 		if err == nil {
 			t.Fatal("Expected decode error for empty design image bytes, got nil")
 		}
-		if !strings.Contains(err.Error(), "failed to decode design image") {
+		if !strings.Contains(err.Error(), "failed to decode image A") {
 			t.Errorf("Expected design-image decode prefix, got %q", err.Error())
 		}
 		if !strings.Contains(err.Error(), supportedImageFormatsHint) {
@@ -1053,7 +1053,7 @@ func TestRunPixelMatch_DecodeErrorListsSupportedFormats(t *testing.T) {
 		if err == nil {
 			t.Fatal("Expected decode error for text web screenshot bytes, got nil")
 		}
-		if !strings.Contains(err.Error(), "failed to decode web screenshot") {
+		if !strings.Contains(err.Error(), "failed to decode image B") {
 			t.Errorf("Expected web-screenshot decode prefix, got %q", err.Error())
 		}
 		if !strings.Contains(err.Error(), supportedImageFormatsHint) {

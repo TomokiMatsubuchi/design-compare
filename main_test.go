@@ -6658,8 +6658,8 @@ func TestVRTUnifiedCompare(t *testing.T) {
 				t.Fatalf("Expected decode error for text design image, got content=%v", res.Content[0].(mcp.TextContent).Text)
 			}
 			got := res.Content[0].(mcp.TextContent).Text
-			if !strings.Contains(got, "failed to decode design image") {
-				t.Errorf("Expected design-image decode error, got %q", got)
+			if !strings.Contains(got, "failed to decode image A") {
+				t.Errorf("Expected image A decode error, got %q", got)
 			}
 			if !strings.Contains(got, formatsHint) {
 				t.Errorf("Expected supported-formats hint, got %q", got)
