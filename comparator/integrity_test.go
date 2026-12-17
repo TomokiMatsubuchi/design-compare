@@ -1401,3 +1401,46 @@ func TestLimitLayoutIntegrityIssues(t *testing.T) {
 		}
 	})
 }
+
+// TestLayoutIntegrity_ViewportOverflowBothSides は 1 ノードが左右同時にはみ出すとき両辺を報告することを固定する。
+func TestLayoutIntegrity_ViewportOverflowBothSides(t *testing.T) {
+	web := `[{"selector":".wide","x":-10,"y":0,"w":1000,"h":100}]`
+	res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != "mismatch" || res.IssueCount != 2 || len(res.Issues) != 2 {
+		t.Fatalf("want 2 issues, got %#v", res)
+	}
+	if res.Issues[0].Edge != "left" || res.Issues[0].OverflowPx != 10 {
+		t.Errorf("issue0: edge=%q overflow_px=%g, want left/10", res.Issues[0].Edge, res.Issues[0].OverflowPx)
+	}
+	if res.Issues[1].Edge != "right" || res.Issues[1].OverflowPx != 222 {
+		t.Errorf("issue1: edge=%q overflow_px=%g, want right/222", res.Issues[1].Edge, res.Issues[1].OverflowPx)
+	}
+	for _, is := range res.Issues {
+		if is.Type != "viewport_overflow_x" || is.Selector != ".wide" {
+			t.Errorf("unexpected issue %#v", is)
+		}
+	}
+}
+
+// TestLayoutIntegrity_ParentOverflowBothSides は子が親の左右同時にはみ出すとき両辺を報告することを固定する。
+func TestLayoutIntegrity_ParentOverflowBothSides(t *testing.T) {
+	web := `[{"selector":".p","x":100,"y":0,"w":200,"h":100},{"selector":".c","x":50,"y":10,"w":400,"h":50,"parent":".p"}]`
+	res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.IssueCount != 2 || len(res.Issues) != 2 {
+		t.Fatalf("want 2 issues, got %#v", res)
+	}
+	if res.Issues[0].Edge != "left" || res.Issues[1].Edge != "right" {
+		t.Errorf("edges: %q, %q, want left, right", res.Issues[0].Edge, res.Issues[1].Edge)
+	}
+	for _, is := range res.Issues {
+		if is.Type != "parent_overflow" || is.Selector != ".c" {
+			t.Errorf("unexpected issue %#v", is)
+		}
+	}
+}
