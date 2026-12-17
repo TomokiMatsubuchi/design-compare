@@ -426,7 +426,7 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			t.Errorf("Expected no unmatched_ignores for valid entry 'nav', got %v", resultIgnore["unmatched_ignores"])
 		}
 
-		// C2: Web selector ".nav" を除外して一致させるケース
+		// C2: '.' 付きの ".nav" は Web selector ".nav" だけを除外し、Figma 名 "nav" は残る (Issue #1127)
 		reqIgnoreWeb := mcp.CallToolRequest{
 			Params: mcp.CallToolParams{
 				Arguments: map[string]any{
@@ -444,11 +444,15 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 		var resultIgnoreWeb map[string]interface{}
 		json.Unmarshal([]byte(resIgnoreWeb.Content[0].(mcp.TextContent).Text), &resultIgnoreWeb)
-		if resultIgnoreWeb["status"] != "success" || resultIgnoreWeb["match_rate"] != "100.00%" {
-			t.Errorf("Expected LayoutTree success and 100%% match after ignoring '.nav', got status=%v, rate=%v", resultIgnoreWeb["status"], resultIgnoreWeb["match_rate"])
+		if resultIgnoreWeb["status"] == "success" {
+			t.Errorf("Expected LayoutTree not success while Figma 'nav' remains after ignoring '.nav', got status=%v, rate=%v", resultIgnoreWeb["status"], resultIgnoreWeb["match_rate"])
 		}
-		if got := resultIgnoreWeb["ignored_count"]; got != float64(2) {
-			t.Errorf("Expected ignored_count=2 after ignoring '.nav', got %v", got)
+		if got := resultIgnoreWeb["ignored_count"]; got != float64(1) {
+			t.Errorf("Expected ignored_count=1 (web .nav only) after ignoring '.nav', got %v", got)
+		}
+		ignoredWeb, ok := resultIgnoreWeb["ignored_nodes"].([]interface{})
+		if !ok || len(ignoredWeb) != 1 || ignoredWeb[0] != "web:.nav" {
+			t.Errorf("Expected ignored_nodes=[web:.nav], got %v", resultIgnoreWeb["ignored_nodes"])
 		}
 
 		// C3: 有効なエントリと無効なエントリ（スペルミス）を混在させたケース。

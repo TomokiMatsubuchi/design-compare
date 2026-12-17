@@ -667,6 +667,26 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 	})
 
+	// '#card' は '.card' を除外しないため、はみ出す '.card' が検出される (Issue #1127)。
+	t.Run("ignore_nodes_symbol_exact", func(t *testing.T) {
+		web := `[{"selector":"#card","x":0,"y":0,"w":100,"h":100},{"selector":".card","x":200,"y":0,"w":600,"h":100}]`
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#card"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.IgnoredCount != 1 || res.Status != "mismatch" {
+			t.Fatalf("got %#v", res)
+		}
+
+		bare, err := CheckLayoutIntegrity(web, 768, 1024, []string{"card"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bare.IgnoredCount != 2 {
+			t.Fatalf("got %#v", bare)
+		}
+	})
+
 	t.Run("ignore_region_by_center", func(t *testing.T) {
 		web := `[{"selector":"#page","x":0,"y":0,"w":100,"h":50},{"selector":"#wide","x":0,"y":0,"w":900,"h":50}]`
 		// #wide center is (450, 25)
