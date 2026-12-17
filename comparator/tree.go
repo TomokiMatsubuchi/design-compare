@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"sort"
 	"strings"
 )
 
@@ -385,32 +386,28 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 	// 使用済みWebノードを追跡し、1対1対応を保証する（重複マッチによる一致率水増しを防ぐ）
 	usedWeb := make(map[int]bool)
 	// tolerance 超過で報告した相手 Web ノード。一致時の usedWeb とは別に持ち、
-	// 不一致相手を extra に二重計上しない（Issue #642）。一致時だけ used にする既存
-	// の貪欲再マッチ（後続 Figma が同じ Web を拾う）は維持する。
+	// 不一致相手を extra に二重計上しない（Issue #642）。
 	mismatchPartnerWeb := make(map[int]bool)
 
-	// 各Figmaノードと、Webの対応する要素を探して比較
-	// 簡単のため、Figmaの各要素と、Web側で最も「幾何学的位置（相対位置）が近いもの」を対応付ける
-	for _, fn := range fNodes {
-		totalCompared++
+	// Figma 配列順に依存しない大域貪欲マッチング（Issue #1115）。
+	// 全 (Figma, Web) ペアの幾何差分を先に計算し、(diff 昇順, fi 昇順, wi 昇順) で
+	// 並べて先頭から走査する。fi も wi も未割当のペアだけを確定するため、
+	// 割当結果は Figma 配列の並び順に依存しない。tolerance 超過のペアも確定し、
+	// no_unused_web_elements は Web 総数が Figma より少ない場合のみ残る。
+	type matchCandidate struct {
+		fi, wi                     int
+		diff                       float64
+		dx, dy, dw, dh             float64
+		cmpXF, cmpYF, cmpWF, cmpHF float64
+		cmpXW, cmpYW, cmpWW, cmpHW float64
+		abs                        bool
+	}
+	var candidates []matchCandidate
+	for fi, fn := range fNodes {
 		// 親要素に対する相対サイズと相対座標を計算
 		parentF := getFigmaParent(fn, figmaByID)
 		relX_f, relY_f, relW_f, relH_f, figmaAbs := getFigmaRelativeCoords(fn, parentF)
-
-		var bestMatchSelector string
-		var bestMatchIdx int = -1
-		var minDiff float64 = math.MaxFloat64
-		var bestDiffX, bestDiffY, bestDiffW, bestDiffH float64
-		var bestCmpXF, bestCmpYF, bestCmpWF, bestCmpHF float64
-		var bestCmpXW, bestCmpYW, bestCmpWW, bestCmpHW float64
-		var bestAbs bool
-
 		for wi, wn := range wNodes {
-			// 使用済みのWebノードは候補から除外（1対1対応の保証）
-			if usedWeb[wi] {
-				continue
-			}
-
 			parentW := getWebParent(wn, webBySelector)
 			relX_w, relY_w, relW_w, relH_w, webAbs := getWebRelativeCoords(wn, parentW)
 
@@ -433,16 +430,62 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 			diffH := cmpH_f - cmpH_w
 			diff := math.Sqrt(diffX*diffX + diffY*diffY + diffW*diffW + diffH*diffH)
 
-			if diff < minDiff {
-				minDiff = diff
-				bestDiffX, bestDiffY, bestDiffW, bestDiffH = diffX, diffY, diffW, diffH
-				bestCmpXF, bestCmpYF, bestCmpWF, bestCmpHF = cmpX_f, cmpY_f, cmpW_f, cmpH_f
-				bestCmpXW, bestCmpYW, bestCmpWW, bestCmpHW = cmpX_w, cmpY_w, cmpW_w, cmpH_w
-				bestMatchSelector = wn.Selector
-				bestMatchIdx = wi
+			candidates = append(candidates, matchCandidate{
+				fi: fi, wi: wi, diff: diff,
+				dx: diffX, dy: diffY, dw: diffW, dh: diffH,
+				cmpXF: cmpX_f, cmpYF: cmpY_f, cmpWF: cmpW_f, cmpHF: cmpH_f,
+				cmpXW: cmpX_w, cmpYW: cmpY_w, cmpWW: cmpW_w, cmpHW: cmpH_w,
 				// 片側でも絶対座標なら実効比較は生ピクセル空間（tolerance は px に対して適用）。
-				bestAbs = figmaAbs || webAbs
-			}
+				abs: figmaAbs || webAbs,
+			})
+		}
+	}
+	sort.Slice(candidates, func(i, j int) bool {
+		if candidates[i].diff != candidates[j].diff {
+			return candidates[i].diff < candidates[j].diff
+		}
+		if candidates[i].fi != candidates[j].fi {
+			return candidates[i].fi < candidates[j].fi
+		}
+		return candidates[i].wi < candidates[j].wi
+	})
+	assignedIdx := make([]int, len(fNodes))
+	for i := range assignedIdx {
+		assignedIdx[i] = -1
+	}
+	assignedWeb := make([]bool, len(wNodes))
+	for k := range candidates {
+		c := candidates[k]
+		if assignedIdx[c.fi] >= 0 || assignedWeb[c.wi] {
+			continue
+		}
+		assignedIdx[c.fi] = k
+		assignedWeb[c.wi] = true
+	}
+
+	// 各Figmaノードと、大域貪欲で確定した対応 Web 要素を比較する。
+	// ループは Figma 配列順のままだが、割当は candidates 側で決まっているため
+	// 結果は配列順に依存しない。
+	for fi, fn := range fNodes {
+		totalCompared++
+
+		var bestMatchSelector string
+		var bestMatchIdx int = -1
+		var minDiff float64 = math.MaxFloat64
+		var bestDiffX, bestDiffY, bestDiffW, bestDiffH float64
+		var bestCmpXF, bestCmpYF, bestCmpWF, bestCmpHF float64
+		var bestCmpXW, bestCmpYW, bestCmpWW, bestCmpHW float64
+		var bestAbs bool
+
+		if k := assignedIdx[fi]; k >= 0 {
+			c := candidates[k]
+			minDiff = c.diff
+			bestDiffX, bestDiffY, bestDiffW, bestDiffH = c.dx, c.dy, c.dw, c.dh
+			bestCmpXF, bestCmpYF, bestCmpWF, bestCmpHF = c.cmpXF, c.cmpYF, c.cmpWF, c.cmpHF
+			bestCmpXW, bestCmpYW, bestCmpWW, bestCmpHW = c.cmpXW, c.cmpYW, c.cmpWW, c.cmpHW
+			bestMatchSelector = wNodes[c.wi].Selector
+			bestMatchIdx = c.wi
+			bestAbs = c.abs
 		}
 
 		if bestMatchIdx >= 0 && bestAbs {

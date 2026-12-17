@@ -572,6 +572,71 @@ func TestLayoutTree_MismatchPartnerNotCountedAsExtra(t *testing.T) {
 	}
 }
 
+// TestLayoutTree_GreedyAssignmentIndependentOfFigmaOrder verifies Issue #1115:
+// layout_tree matching is a global greedy assignment sorted by diff (then
+// Figma index, then Web index), so the result does not depend on the Figma
+// array order. With tolerance 0.2, Web x (ratio diff 0 for B, 0.1 for A) and
+// y (0.15 for A, 0.25 for B) must both end up used: P,A,B and P,B,A both reach
+// 3/3 (100%), and all six permutations yield the same MatchedNodes.
+func TestLayoutTree_GreedyAssignmentIndependentOfFigmaOrder(t *testing.T) {
+	const tolerance = 0.2
+	const passRate = 98.0
+
+	webJSON := `[
+		{"selector":"p","x":0,"y":0,"w":100,"h":100},
+		{"selector":"x","x":0,"y":0,"w":10,"h":10,"parent":"p"},
+		{"selector":"y","x":25,"y":0,"w":10,"h":10,"parent":"p"}
+	]`
+	figmaNodes := map[string]string{
+		"P": `{"id":"P","name":"P","x":0,"y":0,"w":100,"h":100}`,
+		"A": `{"id":"A","name":"A","x":10,"y":0,"w":10,"h":10,"parent":"P"}`,
+		"B": `{"id":"B","name":"B","x":0,"y":0,"w":10,"h":10,"parent":"P"}`,
+	}
+	figmaJSONFor := func(order ...string) string {
+		parts := make([]string, len(order))
+		for i, name := range order {
+			parts[i] = figmaNodes[name]
+		}
+		return "[" + strings.Join(parts, ",") + "]"
+	}
+
+	for _, order := range [][]string{{"P", "A", "B"}, {"P", "B", "A"}} {
+		t.Run(strings.Join(order, "_"), func(t *testing.T) {
+			result, err := CompareLayoutTrees(figmaJSONFor(order...), webJSON, tolerance, tolerance, passRate, nil, false, nil)
+			if err != nil {
+				t.Fatalf("CompareLayoutTrees failed: %v", err)
+			}
+			if result.MatchedNodes != 3 || result.TotalNodes != 3 {
+				t.Errorf("Expected 3/3 matched nodes for order %v, got matched=%d total=%d (details=%v)", order, result.MatchedNodes, result.TotalNodes, result.Details)
+			}
+			if result.MatchRate != 100.0 {
+				t.Errorf("Expected match_rate 100 for order %v, got %.2f", order, result.MatchRate)
+			}
+			if result.Status != "success" {
+				t.Errorf("Expected status 'success' for order %v, got '%s'", order, result.Status)
+			}
+		})
+	}
+
+	perms := [][]string{
+		{"P", "A", "B"},
+		{"P", "B", "A"},
+		{"A", "P", "B"},
+		{"A", "B", "P"},
+		{"B", "P", "A"},
+		{"B", "A", "P"},
+	}
+	for _, order := range perms {
+		result, err := CompareLayoutTrees(figmaJSONFor(order...), webJSON, tolerance, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed for order %v: %v", order, err)
+		}
+		if result.MatchedNodes != 3 {
+			t.Errorf("Expected MatchedNodes=3 for order %v, got %d (details=%v)", order, result.MatchedNodes, result.Details)
+		}
+	}
+}
+
 // TestLayoutTree_DetailsOrderPutsFailuresFirst verifies that after the
 // summary line, mismatch and extra-Web rows come before matched pairs so
 // failures are not buried behind hundreds of "Matched: …" lines.
