@@ -295,9 +295,7 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 	var zeroGeomParentSelectors []string
 	seenZeroGeomParent := make(map[string]bool)
 	for _, wn := range checkable {
-		if issue, ok := viewportOverflowX(wn, viewportW); ok {
-			issues = append(issues, issue)
-		}
+		issues = append(issues, viewportOverflowX(wn, viewportW)...)
 		if wn.Parent == "" {
 			continue
 		}
@@ -407,25 +405,26 @@ func layoutIssueNode(wn WebNode) LayoutIssueNode {
 	return LayoutIssueNode{X: wn.X, Y: wn.Y, W: wn.W, H: wn.H}
 }
 
-func viewportOverflowX(wn WebNode, viewportW float64) (LayoutIssue, bool) {
+// viewportOverflowX は左右の辺を独立に判定し、はみ出した辺すべてを返す。
+func viewportOverflowX(wn WebNode, viewportW float64) []LayoutIssue {
 	left := wn.X
 	right := wn.X + wn.W
-	switch {
-	case left < -layoutSlopPx:
+	var out []LayoutIssue
+	if left < -layoutSlopPx {
 		detail := fmt.Sprintf("selector %q overflows the left edge of the viewport (x=%.2f, viewport_width=%.0f)", wn.Selector, left, viewportW)
-		return LayoutIssue{
+		out = append(out, LayoutIssue{
 			Type: "viewport_overflow_x", Selector: wn.Selector, Detail: detail,
 			Edge: "left", OverflowPx: -left, ChildEdge: left, LimitEdge: 0, Node: layoutIssueNode(wn),
-		}, true
-	case right > viewportW+layoutSlopPx:
+		})
+	}
+	if right > viewportW+layoutSlopPx {
 		detail := fmt.Sprintf("selector %q overflows the right edge of the viewport (right=%.2f, viewport_width=%.0f)", wn.Selector, right, viewportW)
-		return LayoutIssue{
+		out = append(out, LayoutIssue{
 			Type: "viewport_overflow_x", Selector: wn.Selector, Detail: detail,
 			Edge: "right", OverflowPx: right - viewportW, ChildEdge: right, LimitEdge: viewportW, Node: layoutIssueNode(wn),
-		}, true
-	default:
-		return LayoutIssue{}, false
+		})
 	}
+	return out
 }
 
 // parentOverflow は子が親からのはみ出しを辺ごとに検出し、該当した辺すべてを返す
