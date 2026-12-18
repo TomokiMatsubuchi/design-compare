@@ -3450,9 +3450,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			if !ok {
 				t.Fatalf("Expected details array, got %v", resultCap["details"])
 			}
-			// layout_tree と同じ LimitLayoutTreeDetails: 先頭 max_details 件 + omit 行
-			if len(detailsCap) != 3 {
-				t.Fatalf("Expected 2 kept details + omit line, got %d: %v", len(detailsCap), detailsCap)
+			// 要約行は常に残し、issue detail は先頭 max_details 件 + omit 行
+			if len(detailsCap) != 4 {
+				t.Fatalf("Expected summary + 2 kept issue details + omit line, got %d: %v", len(detailsCap), detailsCap)
 			}
 			summary, _ := detailsCap[0].(string)
 			if !strings.Contains(summary, "Found 3 layout issues") {
@@ -3466,7 +3466,7 @@ func TestVRTUnifiedCompare(t *testing.T) {
 				t.Errorf("Expected the first issue detail to survive truncation, got %q", kept)
 			}
 			omit, _ := detailsCap[len(detailsCap)-1].(string)
-			if omit != "... and 2 more details omitted (max_details=2)" {
+			if omit != "... and 1 more details omitted (max_details=2)" {
 				t.Errorf("Expected omit line, got %q", omit)
 			}
 			// issue_count は総数のまま、issues は同じ max_details で打ち切り（Issue #679）
@@ -3486,6 +3486,42 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			// 省略件数は issues_omitted（非空時のみ。Issue #698）
 			if got := resultCap["issues_omitted"]; got != float64(1) {
 				t.Errorf("issues_omitted=%v, want 1", got)
+			}
+
+			// ゼロ幾何の説明行は max_details=1 でも残る（Issue #1187）
+			zeroGeom := `[
+				{"selector":"#a","x":2000,"y":0,"w":100,"h":100},
+				{"selector":"#b","x":3000,"y":0,"w":100,"h":100},
+				{"selector":"#c","x":0,"y":0,"w":0,"h":0},
+				{"selector":"#d","x":0,"y":0,"w":0,"h":0},
+				{"selector":"#e","x":0,"y":0,"w":0,"h":0}
+			]`
+			resZero1, err := compareDesignHandler(context.Background(), mcp.CallToolRequest{
+				Params: mcp.CallToolParams{
+					Arguments: map[string]any{
+						"mode":        "layout_integrity",
+						"web_layout":  zeroGeom,
+						"max_details": 1.0,
+					},
+				},
+			})
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			var resultZero1 map[string]interface{}
+			json.Unmarshal([]byte(resZero1.Content[0].(mcp.TextContent).Text), &resultZero1)
+			detailsZero1, _ := resultZero1["details"].([]interface{})
+			foundZeroGeom := false
+			for _, d := range detailsZero1 {
+				if s, _ := d.(string); strings.Contains(s, "3 of 5 Web nodes have zero width/height and were excluded from checks (checked_nodes=2)") {
+					foundZeroGeom = true
+				}
+			}
+			if !foundZeroGeom {
+				t.Errorf("zero-geometry explanation line must survive max_details=1, got %v", detailsZero1)
+			}
+			if omit, _ := detailsZero1[len(detailsZero1)-1].(string); omit != "... and 1 more details omitted (max_details=1)" {
+				t.Errorf("Expected omit line last, got %q", omit)
 			}
 		})
 	})

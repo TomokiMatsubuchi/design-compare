@@ -1527,7 +1527,11 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		// details / issues を同じ max_details で切り詰める（issue_count は総数のまま）。
 		// details は layout_tree と同じ LimitLayoutTreeDetails（Issue #629）。
 		// issues も打ち切り、省略数は issues_omitted で返す (Issue #679 / #698)。
-		integrityResult.Details = comparator.LimitLayoutTreeDetails(integrityResult.Details, maxDetails)
+		// 要約行・ゼロ幾何の説明行など issue detail より前の行は max_details に関係なく残す。
+		prefixLen := len(integrityResult.Details) - len(integrityResult.Issues)
+		limitedDetails := append([]string(nil), integrityResult.Details[:prefixLen]...)
+		limitedDetails = append(limitedDetails, comparator.LimitLayoutTreeDetails(integrityResult.Details[prefixLen:], maxDetails)...)
+		integrityResult.Details = limitedDetails
 		var issuesOmitted int
 		integrityResult.Issues, issuesOmitted = comparator.LimitLayoutIntegrityIssues(integrityResult.Issues, maxDetails)
 
