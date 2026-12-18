@@ -162,6 +162,12 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
           description: "Whether unmatched extra Web nodes lower the layout_tree match rate; default false",
         }),
       ),
+      check_overlap: Type.Optional(
+        Type.Boolean({
+          description:
+            "For 'layout_integrity' mode only: report 'sibling_overlap' issues for each pair of checked Web nodes that are not ancestor/descendant (resolved via 'parent') and whose boxes intersect by more than 1px in both width and height; default false",
+        }),
+      ),
       max_details: Type.Optional(
         Type.Integer({
           description:
