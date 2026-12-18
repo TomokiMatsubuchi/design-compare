@@ -120,7 +120,7 @@ func newCompareDesignTool() mcp.Tool {
 			mcp.Description("Comma-separated list of Figma Node IDs, Figma Node Names, or Web Selectors to ignore (for 'layout_tree' and 'layout_integrity' modes). A JSON array of strings (e.g. [\"#ad-banner\",\".cookie\"]) is also accepted and joined the same way; non-string, non-array values are rejected. In 'layout_integrity' only Web selectors apply. An entry ending with '*' matches by prefix (e.g. '.ad-*' matches '.ad-banner', 'Icon/*' matches 'Icon/Home'), so naming-convention groups can be excluded without enumerating every element; a prefix entry that matches no node is reported in 'unmatched_ignores'. Entries starting with '.' or '#' distinguish selector kinds ('#card' matches only '#card', not 'card' or '.card'); entries without a marker (e.g. 'card' or a Figma node name) also match nodes named '.card' or '#card'."),
 		),
 		mcp.WithString("ignore_region",
-			mcp.Description("Semicolon-separated rectangular regions to ignore, each region formatted as 'x,y,w,h' in pixels (e.g. '10,20,100,50;200,300,80,60'). A JSON array of region strings (e.g. [\"10,20,100,50\",\"200,300,80,60\"]) is also accepted; non-string, non-array values are rejected. In 'perceptual' and 'strict' modes, x,y must be >= 0 and w,h > 0; both images are masked with white in these regions before comparison; the number of parsed regions is always reported as 'ignored_regions' (empty segments are skipped). Regions that do not intersect the image at all mask nothing and are reported in the 'out_of_bounds_regions' response field so coordinate mistakes are noticeable. When the two images differ in size in 'perceptual' mode, the same x,y,w,h is applied in absolute pixels of each image (a note is added to 'details', and 'warnings' notes that the same region may mask different areas). In 'layout_tree' and 'layout_integrity' modes, negative x/y are allowed (viewport overflow left of origin, Figma canvas offset) while w,h must still be > 0; nodes whose bounding-box center lies inside a region are excluded (from both sides in layout_tree; Web nodes in layout_integrity) and counted in 'ignored_count'; regions that contain no node center exclude nothing and are reported in 'unmatched_ignore_regions'. In layout_tree the same region coordinates are applied to both Figma and Web (align coordinates when the Figma canvas is offset). Useful to exclude dynamic content (dates, ads, banners) that always differs."),
+			mcp.Description("Semicolon-separated rectangular regions to ignore, each region formatted as 'x,y,w,h' in pixels (e.g. '10,20,100,50;200,300,80,60'). A JSON array of region strings (e.g. [\"10,20,100,50\",\"200,300,80,60\"]) is also accepted; non-string, non-array values are rejected. In 'perceptual' and 'strict' modes, x,y must be >= 0 and w,h > 0; both images are masked with white in these regions before comparison; the number of parsed regions is always reported as 'ignored_regions' (empty segments are skipped). Regions that do not intersect the image at all mask nothing and are reported in the 'out_of_bounds_regions' response field so coordinate mistakes are noticeable. Regions that intersect the image but extend beyond it are clipped (masking less than intended) and reported in 'partially_out_of_bounds_regions'. When the two images differ in size in 'perceptual' mode, the same x,y,w,h is applied in absolute pixels of each image (a note is added to 'details', and 'warnings' notes that the same region may mask different areas). In 'layout_tree' and 'layout_integrity' modes, negative x/y are allowed (viewport overflow left of origin, Figma canvas offset) while w,h must still be > 0; nodes whose bounding-box center lies inside a region are excluded (from both sides in layout_tree; Web nodes in layout_integrity) and counted in 'ignored_count'; regions that contain no node center exclude nothing and are reported in 'unmatched_ignore_regions'. In layout_tree the same region coordinates are applied to both Figma and Web (align coordinates when the Figma canvas is offset). Useful to exclude dynamic content (dates, ads, banners) that always differs."),
 		),
 		mcp.WithBoolean("count_extra_web",
 			mcp.Description("For 'layout_tree' mode: when true, Web nodes that did not match any Figma node (extra implementation elements) are counted in the match rate denominator, lowering the match rate. Default false (extra elements are always reported in the 'extra_web_count' / 'extra_web_nodes' response fields and in 'details', regardless of this flag)."),
@@ -1206,7 +1206,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			return mcp.NewToolResultError("max_diff_cells must be >= 0 (0 = unlimited)."), nil
 		}
 
-		matchRate, diffBlocks, diffImage, outOfBounds, warnings, diffCells, diffRegion, err := comparator.CalculateLayoutSimilarityWithDiff(imgA, imgB, generateDiff, ignoreRegions)
+		matchRate, diffBlocks, diffImage, outOfBounds, warnings, diffCells, diffRegion, partiallyOutOfBounds, err := comparator.CalculateLayoutSimilarityWithDiff(imgA, imgB, generateDiff, ignoreRegions)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Perceptual comparison failed: %v", err)), nil
 		}
@@ -1265,6 +1265,11 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		// 非空時のみ応答へ含めて呼び出し側に通知する。
 		if len(outOfBounds) > 0 {
 			responseMap["out_of_bounds_regions"] = outOfBounds
+		}
+		// 一部だけ画像外へはみ出す領域はクリップされ意図より狭くマスクされるため、
+		// 座標ミスを検出できるよう非空時のみ別フィールドで通知する (Issue #1059)。
+		if len(partiallyOutOfBounds) > 0 {
+			responseMap["partially_out_of_bounds_regions"] = partiallyOutOfBounds
 		}
 		// aHash 不一致セルの 16x16 座標。generate_diff=false でも返す
 		// (画像ペイロードなしで修正箇所を特定するため。Issue #186)。
@@ -1347,7 +1352,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		matchRate, totalPixels, diffPixels, diffImage, outOfBounds, imageSize, diffRegions, diffRegionCount, warnings, err := comparator.RunPixelMatch(imgABytes, imgBBytes, threshold, generateDiff, includeAA, ignoreRegions)
+		matchRate, totalPixels, diffPixels, diffImage, outOfBounds, imageSize, diffRegions, diffRegionCount, warnings, partiallyOutOfBounds, err := comparator.RunPixelMatch(imgABytes, imgBBytes, threshold, generateDiff, includeAA, ignoreRegions)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Pixelmatch VRT failed: %v", err)), nil
 		}
@@ -1419,6 +1424,11 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		// (perceptual モードや layout_tree の unmatched_ignores と同様)。
 		if len(outOfBounds) > 0 {
 			responseMap["out_of_bounds_regions"] = outOfBounds
+		}
+		// 一部だけ画像外へはみ出す領域はクリップされ意図より狭くマスクされるため、
+		// 座標ミスを検出できるよう非空時のみ別フィールドで通知する (Issue #1059)。
+		if len(partiallyOutOfBounds) > 0 {
+			responseMap["partially_out_of_bounds_regions"] = partiallyOutOfBounds
 		}
 		// 赤ピクセルの bounding box。generate_diff=false でも in-memory マスクから返す
 		// (Issue #187 / #499)。差分ピクセル数の多い順に最大 10 件。

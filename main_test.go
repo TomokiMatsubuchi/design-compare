@@ -3990,6 +3990,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		if _, ok := resultRegion["out_of_bounds_regions"]; ok {
 			t.Errorf("Expected no out_of_bounds_regions for in-bounds ignore_region, got %v", resultRegion["out_of_bounds_regions"])
 		}
+		if _, ok := resultRegion["partially_out_of_bounds_regions"]; ok {
+			t.Errorf("Expected no partially_out_of_bounds_regions for in-bounds ignore_region, got %v", resultRegion["partially_out_of_bounds_regions"])
+		}
 
 		// 空セグメントはパース時にスキップされ、有効領域数だけ ignored_regions に入る
 		reqEmptySeg := mcp.CallToolRequest{
@@ -4040,6 +4043,32 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 		if got := resultOutOfBounds["ignored_regions"]; got != float64(1) {
 			t.Errorf("Expected ignored_regions=1 for out-of-bounds region, got %v", got)
+		}
+
+		// 一部だけ画像外へはみ出す ignore_region はクリップされて意図より狭くマスク
+		// されるため、partially_out_of_bounds_regions として応答で通知される (Issue #1059)
+		reqPartial := mcp.CallToolRequest{
+			Params: mcp.CallToolParams{
+				Arguments: map[string]any{
+					"mode":          "perceptual",
+					"image_path_a":  pathE,
+					"image_path_b":  pathF,
+					"ignore_region": "150,150,100,100",
+				},
+			},
+		}
+		resPartial, err := compareDesignHandler(context.Background(), reqPartial)
+		if err != nil {
+			t.Fatalf("handler failed: %v", err)
+		}
+		var resultPartial map[string]interface{}
+		json.Unmarshal([]byte(resPartial.Content[0].(mcp.TextContent).Text), &resultPartial)
+		gotPartial, ok := resultPartial["partially_out_of_bounds_regions"].([]interface{})
+		if !ok || len(gotPartial) != 1 || gotPartial[0] != "150,150,100,100" {
+			t.Errorf("Expected partially_out_of_bounds_regions=[150,150,100,100], got %v", resultPartial["partially_out_of_bounds_regions"])
+		}
+		if _, ok := resultPartial["out_of_bounds_regions"]; ok {
+			t.Errorf("Expected no out_of_bounds_regions for partially clipped ignore_region, got %v", resultPartial["out_of_bounds_regions"])
 		}
 	})
 
@@ -6192,6 +6221,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		if _, ok := resultRegion["out_of_bounds_regions"]; ok {
 			t.Errorf("Expected no out_of_bounds_regions for in-bounds ignore_region, got %v", resultRegion["out_of_bounds_regions"])
 		}
+		if _, ok := resultRegion["partially_out_of_bounds_regions"]; ok {
+			t.Errorf("Expected no partially_out_of_bounds_regions for in-bounds ignore_region, got %v", resultRegion["partially_out_of_bounds_regions"])
+		}
 
 		// 画像範囲外の ignore_region は何もマスクされず差分が残るため、座標ミスが
 		// 分かるよう out_of_bounds_regions として応答で警告される (Issue #128)
@@ -6223,6 +6255,32 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 		if got := resultOutOfBounds["ignored_regions"]; got != float64(1) {
 			t.Errorf("Expected ignored_regions=1 for out-of-bounds region, got %v", got)
+		}
+
+		// 一部だけ画像外へはみ出す ignore_region はクリップされて意図より狭くマスク
+		// されるため、partially_out_of_bounds_regions として応答で通知される (Issue #1059)
+		reqPartial := mcp.CallToolRequest{
+			Params: mcp.CallToolParams{
+				Arguments: map[string]any{
+					"mode":          "strict",
+					"image_path_a":  pathE,
+					"image_path_b":  pathF,
+					"ignore_region": "150,150,100,100",
+				},
+			},
+		}
+		resPartial, err := compareDesignHandler(context.Background(), reqPartial)
+		if err != nil {
+			t.Fatalf("handler failed: %v", err)
+		}
+		var resultPartial map[string]interface{}
+		json.Unmarshal([]byte(resPartial.Content[0].(mcp.TextContent).Text), &resultPartial)
+		gotPartial, ok := resultPartial["partially_out_of_bounds_regions"].([]interface{})
+		if !ok || len(gotPartial) != 1 || gotPartial[0] != "150,150,100,100" {
+			t.Errorf("Expected partially_out_of_bounds_regions=[150,150,100,100], got %v", resultPartial["partially_out_of_bounds_regions"])
+		}
+		if _, ok := resultPartial["out_of_bounds_regions"]; ok {
+			t.Errorf("Expected no out_of_bounds_regions for partially clipped ignore_region, got %v", resultPartial["out_of_bounds_regions"])
 		}
 	})
 

@@ -200,7 +200,7 @@ func TestRunPixelMatch_AntiAliasExclusion(t *testing.T) {
 		draw.Draw(imgB, image.Rect(0, 0, 5, h), &image.Uniform{black}, image.Point{}, draw.Src)
 		draw.Draw(imgB, image.Rect(5, 0, 6, h), &image.Uniform{grayLight}, image.Point{}, draw.Src)
 
-		_, _, diffCount, _, _, _, _, _, _, err := RunPixelMatch(
+		_, _, diffCount, _, _, _, _, _, _, _, err := RunPixelMatch(
 			encodePNGBytes(t, imgA), encodePNGBytes(t, imgB),
 			0.1, false, false, nil,
 		)
@@ -211,7 +211,7 @@ func TestRunPixelMatch_AntiAliasExclusion(t *testing.T) {
 			t.Errorf("Expected diffCount=0 (AA boundary pixels excluded by default), got %d", diffCount)
 		}
 
-		_, _, included, _, _, _, _, _, _, err := RunPixelMatch(
+		_, _, included, _, _, _, _, _, _, _, err := RunPixelMatch(
 			encodePNGBytes(t, imgA), encodePNGBytes(t, imgB),
 			0.1, false, true, nil,
 		)
@@ -234,7 +234,7 @@ func TestRunPixelMatch_AntiAliasExclusion(t *testing.T) {
 		draw.Draw(imgB, imgB.Bounds(), &image.Uniform{white}, image.Point{}, draw.Src)
 		imgB.SetRGBA(6, 6, black) // single black pixel in flat white region
 
-		_, _, diffCount, _, _, _, _, _, _, err := RunPixelMatch(
+		_, _, diffCount, _, _, _, _, _, _, _, err := RunPixelMatch(
 			encodePNGBytes(t, imgA), encodePNGBytes(t, imgB),
 			0.1, false, false, nil,
 		)
@@ -269,7 +269,7 @@ func TestRunPixelMatch_UnsupportedFormatHint(t *testing.T) {
 			// RunPixelMatch は10戻り値 (matchRate, totalPixels, diffPixels, diffImage,
 			// outOfBounds, imageSize, diffRegions, diffRegionsTotal, warnings, err) を返すため、デコードエラー時の
 			// 不要な戻り値も含めて受ける。
-			_, _, _, _, _, _, _, _, _, err := RunPixelMatch(tc.imgA, tc.imgB, 0.1, false, false, nil)
+			_, _, _, _, _, _, _, _, _, _, err := RunPixelMatch(tc.imgA, tc.imgB, 0.1, false, false, nil)
 			if err == nil {
 				t.Fatal("expected decode error for SVG bytes, got nil")
 			}
@@ -294,7 +294,7 @@ func TestRunPixelMatch_CorruptImageOmitsFormatHint(t *testing.T) {
 	corruptBytes := encodePNGBytes(t, image.NewRGBA(image.Rect(0, 0, 4, 4)))[:20]
 	validBytes := encodePNGBytes(t, image.NewRGBA(image.Rect(0, 0, 2, 2)))
 
-	_, _, _, _, _, _, _, _, _, err := RunPixelMatch(corruptBytes, validBytes, 0.1, false, false, nil)
+	_, _, _, _, _, _, _, _, _, _, err := RunPixelMatch(corruptBytes, validBytes, 0.1, false, false, nil)
 	if err == nil {
 		t.Fatal("expected decode error for truncated PNG bytes, got nil")
 	}
@@ -327,7 +327,7 @@ func newIgnoreRegionTestImages() (image.Image, image.Image) {
 func TestRunPixelMatch_IgnoreRegionOutOfBounds(t *testing.T) {
 	t.Run("out_of_bounds_region_reported", func(t *testing.T) {
 		imgA, imgB := newIgnoreRegionTestImages()
-		_, _, _, _, outOfBounds, _, _, _, _, err := RunPixelMatch(
+		_, _, _, _, outOfBounds, _, _, _, _, partial, err := RunPixelMatch(
 			encodePNGBytes(t, imgA), encodePNGBytes(t, imgB),
 			0.1, false, false, []Region{{X: 500, Y: 500, W: 100, H: 100}},
 		)
@@ -337,13 +337,17 @@ func TestRunPixelMatch_IgnoreRegionOutOfBounds(t *testing.T) {
 		if len(outOfBounds) != 1 || outOfBounds[0] != "500,500,100,100" {
 			t.Errorf("Expected outOfBounds=[500,500,100,100], got %v", outOfBounds)
 		}
+		// 全く交差しない領域は partially out-of-bounds には含めない (既存の意味を維持)
+		if len(partial) != 0 {
+			t.Errorf("Expected no partiallyOutOfBounds for non-intersecting region, got %v", partial)
+		}
 	})
 
 	t.Run("overflowing_region_does_not_mask_entire_image", func(t *testing.T) {
 		imgA, imgB := newIgnoreRegionTestImages()
 		// x+w が int の最大値を超える値。image.Rect に渡すと正規化で全面マスクになる。
 		x := math.MaxInt/2 + 1
-		_, _, diffCount, _, outOfBounds, _, _, _, _, err := RunPixelMatch(
+		_, _, diffCount, _, outOfBounds, _, _, _, _, _, err := RunPixelMatch(
 			encodePNGBytes(t, imgA), encodePNGBytes(t, imgB),
 			0.1, false, false, []Region{{X: x, Y: 0, W: x, H: 10}},
 		)
@@ -361,8 +365,9 @@ func TestRunPixelMatch_IgnoreRegionOutOfBounds(t *testing.T) {
 	t.Run("in_bounds_and_partial_regions_not_reported", func(t *testing.T) {
 		imgA, imgB := newIgnoreRegionTestImages()
 		// "0,0,100,100" は画像内 / "150,150,100,100" は右下が画像外にはみ出すが
-		// 一部だけクリップされてマスクは機能するため、いずれも警告対象外。
-		_, _, _, _, outOfBounds, _, _, _, _, err := RunPixelMatch(
+		// 一部だけクリップされてマスクは機能するため、いずれも outOfBounds の対象外。
+		// はみ出す方だけが partiallyOutOfBounds として返る (Issue #1059)。
+		_, _, _, _, outOfBounds, _, _, _, _, partial, err := RunPixelMatch(
 			encodePNGBytes(t, imgA), encodePNGBytes(t, imgB),
 			0.1, false, false, []Region{{X: 0, Y: 0, W: 100, H: 100}, {X: 150, Y: 150, W: 100, H: 100}},
 		)
@@ -372,6 +377,24 @@ func TestRunPixelMatch_IgnoreRegionOutOfBounds(t *testing.T) {
 		if len(outOfBounds) != 0 {
 			t.Errorf("Expected no outOfBounds for in-bounds/partially-clipped regions, got %v", outOfBounds)
 		}
+		if len(partial) != 1 || partial[0] != "150,150,100,100" {
+			t.Errorf("Expected partiallyOutOfBounds=[150,150,100,100], got %v", partial)
+		}
+	})
+
+	t.Run("region_touching_edge_not_partial", func(t *testing.T) {
+		imgA, imgB := newIgnoreRegionTestImages()
+		// 右下端ちょうどまで (x+w == 200, y+h == 200) は画像内に収まるため報告しない。
+		_, _, _, _, outOfBounds, _, _, _, _, partial, err := RunPixelMatch(
+			encodePNGBytes(t, imgA), encodePNGBytes(t, imgB),
+			0.1, false, false, []Region{{X: 100, Y: 100, W: 100, H: 100}},
+		)
+		if err != nil {
+			t.Fatalf("RunPixelMatch failed: %v", err)
+		}
+		if len(outOfBounds) != 0 || len(partial) != 0 {
+			t.Errorf("Expected no outOfBounds/partiallyOutOfBounds for region ending at image edge, got %v / %v", outOfBounds, partial)
+		}
 	})
 }
 
@@ -380,7 +403,7 @@ func TestRunPixelMatch_IgnoreRegionOutOfBounds(t *testing.T) {
 // totalPixels (w*h) alone.
 func TestRunPixelMatch_ImageSize(t *testing.T) {
 	imgA, imgB := newIgnoreRegionTestImages()
-	_, totalPixels, _, _, _, imageSize, _, _, _, err := RunPixelMatch(
+	_, totalPixels, _, _, _, imageSize, _, _, _, _, err := RunPixelMatch(
 		encodePNGBytes(t, imgA), encodePNGBytes(t, imgB),
 		0.1, false, false, nil,
 	)
@@ -404,7 +427,7 @@ func TestRunPixelMatch_IdenticalGenerateDiff(t *testing.T) {
 	draw.Draw(img, img.Bounds(), &image.Uniform{solid}, image.Point{}, draw.Src)
 	pngBytes := encodePNGBytes(t, img)
 
-	_, _, diffCount, diffURI, _, _, regions, regionsTotal, _, err := RunPixelMatch(pngBytes, pngBytes, 0.1, true, false, nil)
+	_, _, diffCount, diffURI, _, _, regions, regionsTotal, _, _, err := RunPixelMatch(pngBytes, pngBytes, 0.1, true, false, nil)
 	if err != nil {
 		t.Fatalf("RunPixelMatch failed: %v", err)
 	}
@@ -523,7 +546,7 @@ func TestRunPixelMatch_UniformImageWarnings(t *testing.T) {
 		draw.Draw(img, img.Bounds(), &image.Uniform{white}, image.Point{}, draw.Src)
 		pngBytes := encodePNGBytes(t, img)
 
-		matchRate, _, diffCount, _, _, _, _, _, warnings, err := RunPixelMatch(pngBytes, pngBytes, 0.1, false, false, nil)
+		matchRate, _, diffCount, _, _, _, _, _, warnings, _, err := RunPixelMatch(pngBytes, pngBytes, 0.1, false, false, nil)
 		if err != nil {
 			t.Fatalf("RunPixelMatch failed: %v", err)
 		}
@@ -539,7 +562,7 @@ func TestRunPixelMatch_UniformImageWarnings(t *testing.T) {
 		img := image.NewRGBA(image.Rect(0, 0, 16, 16))
 		pngBytes := encodePNGBytes(t, img)
 
-		_, _, diffCount, _, _, _, _, _, warnings, err := RunPixelMatch(pngBytes, pngBytes, 0.1, false, false, nil)
+		_, _, diffCount, _, _, _, _, _, warnings, _, err := RunPixelMatch(pngBytes, pngBytes, 0.1, false, false, nil)
 		if err != nil {
 			t.Fatalf("RunPixelMatch failed: %v", err)
 		}
@@ -558,7 +581,7 @@ func TestRunPixelMatch_UniformImageWarnings(t *testing.T) {
 		imgB := image.NewRGBA(image.Rect(0, 0, 20, 20))
 		draw.Draw(imgB, imgB.Bounds(), &image.Uniform{white}, image.Point{}, draw.Src)
 
-		_, _, diffCount, _, _, _, _, _, warnings, err := RunPixelMatch(
+		_, _, diffCount, _, _, _, _, _, warnings, _, err := RunPixelMatch(
 			encodePNGBytes(t, imgA), encodePNGBytes(t, imgB),
 			0.1, false, false, []Region{{X: 0, Y: 0, W: 20, H: 20}},
 		)
@@ -580,7 +603,7 @@ func TestRunPixelMatch_UniformImageWarnings(t *testing.T) {
 		draw.Draw(img, image.Rect(16, 0, 32, 32), &image.Uniform{black}, image.Point{}, draw.Src)
 		pngBytes := encodePNGBytes(t, img)
 
-		_, _, diffCount, _, _, _, _, _, warnings, err := RunPixelMatch(pngBytes, pngBytes, 0.1, false, false, nil)
+		_, _, diffCount, _, _, _, _, _, warnings, _, err := RunPixelMatch(pngBytes, pngBytes, 0.1, false, false, nil)
 		if err != nil {
 			t.Fatalf("RunPixelMatch failed: %v", err)
 		}
@@ -625,7 +648,7 @@ func TestRunPixelMatch_IgnoreRegionCoverageWarning(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			matchRate, _, diffCount, _, _, _, _, _, warnings, err := RunPixelMatch(pngBytes, pngBytes, 0.1, false, false, tc.regions)
+			matchRate, _, diffCount, _, _, _, _, _, warnings, _, err := RunPixelMatch(pngBytes, pngBytes, 0.1, false, false, tc.regions)
 			if err != nil {
 				t.Fatalf("RunPixelMatch failed: %v", err)
 			}
@@ -651,7 +674,7 @@ func TestCalculateLayoutSimilarityWithDiff_IgnoreRegionOutOfBounds(t *testing.T)
 	draw.Draw(imgB, imgB.Bounds(), &image.Uniform{white}, image.Point{}, draw.Src)
 
 	// 両画像とも範囲外の領域は報告される
-	_, _, _, outOfBounds, _, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, []Region{{X: 500, Y: 500, W: 100, H: 100}})
+	_, _, _, outOfBounds, _, _, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, []Region{{X: 500, Y: 500, W: 100, H: 100}})
 	if err != nil {
 		t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
 	}
@@ -660,7 +683,7 @@ func TestCalculateLayoutSimilarityWithDiff_IgnoreRegionOutOfBounds(t *testing.T)
 	}
 
 	// 範囲内の領域は報告されない
-	_, _, _, outOfBounds, _, _, _, err = CalculateLayoutSimilarityWithDiff(imgA, imgB, false, []Region{{X: 0, Y: 0, W: 100, H: 100}})
+	_, _, _, outOfBounds, _, _, _, _, err = CalculateLayoutSimilarityWithDiff(imgA, imgB, false, []Region{{X: 0, Y: 0, W: 100, H: 100}})
 	if err != nil {
 		t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
 	}
@@ -668,8 +691,29 @@ func TestCalculateLayoutSimilarityWithDiff_IgnoreRegionOutOfBounds(t *testing.T)
 		t.Errorf("Expected no outOfBounds for in-bounds region, got %v", outOfBounds)
 	}
 
+	// 範囲内の領域は partially out-of-bounds にも報告されない
+	_, _, _, _, _, _, _, partial, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, []Region{{X: 0, Y: 0, W: 100, H: 100}})
+	if err != nil {
+		t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
+	}
+	if len(partial) != 0 {
+		t.Errorf("Expected no partiallyOutOfBounds for in-bounds region, got %v", partial)
+	}
+
+	// 画像A (100x100) からだけ一部はみ出す領域は partially out-of-bounds として報告される (Issue #1059)
+	_, _, _, outOfBounds, _, _, _, partial, err = CalculateLayoutSimilarityWithDiff(imgA, imgB, false, []Region{{X: 50, Y: 50, W: 100, H: 100}})
+	if err != nil {
+		t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
+	}
+	if len(outOfBounds) != 0 {
+		t.Errorf("Expected no outOfBounds for partially clipped region, got %v", outOfBounds)
+	}
+	if len(partial) != 1 || partial[0] != "50,50,100,100" {
+		t.Errorf("Expected partiallyOutOfBounds=[50,50,100,100], got %v", partial)
+	}
+
 	// 画像B (200x200) には範囲内だが画像A (100x100) では範囲外の領域も報告される
-	_, _, _, outOfBounds, _, _, _, err = CalculateLayoutSimilarityWithDiff(imgA, imgB, false, []Region{{X: 150, Y: 150, W: 50, H: 50}})
+	_, _, _, outOfBounds, _, _, _, _, err = CalculateLayoutSimilarityWithDiff(imgA, imgB, false, []Region{{X: 150, Y: 150, W: 50, H: 50}})
 	if err != nil {
 		t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
 	}
@@ -694,7 +738,7 @@ func TestCalculateLayoutSimilarityWithDiff_UniformImageWarning(t *testing.T) {
 		imgB := image.NewRGBA(image.Rect(0, 0, 100, 100))
 		draw.Draw(imgB, imgB.Bounds(), &image.Uniform{black}, image.Point{}, draw.Src)
 
-		matchRate, _, _, _, warnings, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
+		matchRate, _, _, _, warnings, _, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
 		if err != nil {
 			t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
 		}
@@ -720,7 +764,7 @@ func TestCalculateLayoutSimilarityWithDiff_UniformImageWarning(t *testing.T) {
 		draw.Draw(imgB, image.Rect(0, 0, 50, 100), &image.Uniform{white}, image.Point{}, draw.Src)
 		draw.Draw(imgB, image.Rect(50, 0, 100, 100), &image.Uniform{black}, image.Point{}, draw.Src)
 
-		_, _, _, _, warnings, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
+		_, _, _, _, warnings, _, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
 		if err != nil {
 			t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
 		}
@@ -738,7 +782,7 @@ func TestCalculateLayoutSimilarityWithDiff_UniformImageWarning(t *testing.T) {
 		draw.Draw(imgB, image.Rect(0, 0, 100, 50), &image.Uniform{white}, image.Point{}, draw.Src)
 		draw.Draw(imgB, image.Rect(0, 50, 100, 100), &image.Uniform{black}, image.Point{}, draw.Src)
 
-		_, _, _, _, warnings, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
+		_, _, _, _, warnings, _, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
 		if err != nil {
 			t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
 		}
@@ -768,7 +812,7 @@ func TestCalculateLayoutSimilarityWithDiff_AspectRatioMismatchWarning(t *testing
 	t.Run("mismatched_aspect_warns", func(t *testing.T) {
 		imgA := splitLR(100, 100)  // aspect 1.00
 		imgB := splitLR(1000, 100) // aspect 10.00
-		_, _, _, _, warnings, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
+		_, _, _, _, warnings, _, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
 		if err != nil {
 			t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
 		}
@@ -788,7 +832,7 @@ func TestCalculateLayoutSimilarityWithDiff_AspectRatioMismatchWarning(t *testing
 	t.Run("same_aspect_no_warning", func(t *testing.T) {
 		imgA := splitLR(100, 100) // aspect 1.00
 		imgB := splitLR(200, 200) // aspect 1.00
-		_, _, _, _, warnings, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
+		_, _, _, _, warnings, _, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
 		if err != nil {
 			t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
 		}
@@ -824,7 +868,7 @@ func TestCalculateLayoutSimilarityWithDiff_TransparentCompositesOntoWhite(t *tes
 	draw.Draw(imgB, imgB.Bounds(), &image.Uniform{white}, image.Point{}, draw.Src)
 	draw.Draw(imgB, image.Rect(32, 0, 64, 64), &image.Uniform{black}, image.Point{}, draw.Src)
 
-	matchRate, diffBits, _, _, _, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
+	matchRate, diffBits, _, _, _, _, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
 	if err != nil {
 		t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
 	}
@@ -853,7 +897,7 @@ func TestCalculateLayoutSimilarityWithDiff_DiffBits(t *testing.T) {
 	draw.Draw(imgB, image.Rect(0, 0, 200, 100), &image.Uniform{white}, image.Point{}, draw.Src)
 	draw.Draw(imgB, image.Rect(0, 100, 200, 200), &image.Uniform{black}, image.Point{}, draw.Src)
 
-	matchRate, diffBits, _, _, _, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
+	matchRate, diffBits, _, _, _, _, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
 	if err != nil {
 		t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
 	}
@@ -865,7 +909,7 @@ func TestCalculateLayoutSimilarityWithDiff_DiffBits(t *testing.T) {
 	}
 
 	// 同一画像同士は全セル一致のため diffBits=0
-	_, diffBits, _, _, _, _, _, err = CalculateLayoutSimilarityWithDiff(imgA, imgA, false, nil)
+	_, diffBits, _, _, _, _, _, _, err = CalculateLayoutSimilarityWithDiff(imgA, imgA, false, nil)
 	if err != nil {
 		t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
 	}
@@ -889,7 +933,7 @@ func TestCalculateLayoutSimilarityWithDiff_DiffCells(t *testing.T) {
 	draw.Draw(imgB, image.Rect(0, 0, 200, 100), &image.Uniform{white}, image.Point{}, draw.Src)
 	draw.Draw(imgB, image.Rect(0, 100, 200, 200), &image.Uniform{black}, image.Point{}, draw.Src)
 
-	_, diffBits, _, _, _, diffCells, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
+	_, diffBits, _, _, _, diffCells, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
 	if err != nil {
 		t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
 	}
@@ -907,7 +951,7 @@ func TestCalculateLayoutSimilarityWithDiff_DiffCells(t *testing.T) {
 		}
 	}
 
-	_, _, _, _, _, sameCells, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgA, false, nil)
+	_, _, _, _, _, sameCells, _, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgA, false, nil)
 	if err != nil {
 		t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
 	}
@@ -929,7 +973,7 @@ func TestCalculateLayoutSimilarityWithDiff_DiffRegion(t *testing.T) {
 	imgB := image.NewRGBA(image.Rect(0, 0, 16, 16))
 	draw.Draw(imgB, imgB.Bounds(), &image.Uniform{white}, image.Point{}, draw.Src)
 
-	_, diffBits, _, _, _, _, diffRegion, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
+	_, diffBits, _, _, _, _, diffRegion, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgB, false, nil)
 	if err != nil {
 		t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
 	}
@@ -940,7 +984,7 @@ func TestCalculateLayoutSimilarityWithDiff_DiffRegion(t *testing.T) {
 		t.Errorf("Expected diffRegion=0,0,1,1, got %q", diffRegion)
 	}
 
-	_, _, _, _, _, _, sameRegion, err := CalculateLayoutSimilarityWithDiff(imgA, imgA, false, nil)
+	_, _, _, _, _, _, sameRegion, _, err := CalculateLayoutSimilarityWithDiff(imgA, imgA, false, nil)
 	if err != nil {
 		t.Fatalf("CalculateLayoutSimilarityWithDiff failed: %v", err)
 	}
@@ -973,7 +1017,7 @@ func TestMaxImageDimensionLimit(t *testing.T) {
 	// strict モード: 上限を 1px 超える 8193x1 の PNG はエラーになる
 	t.Run("RunPixelMatch_rejects_oversized", func(t *testing.T) {
 		img := image.NewRGBA(image.Rect(0, 0, maxImageDimension+1, 1))
-		_, _, _, _, _, _, _, _, _, err := RunPixelMatch(
+		_, _, _, _, _, _, _, _, _, _, err := RunPixelMatch(
 			encodePNGBytes(t, img), encodePNGBytes(t, img),
 			0.1, false, false, nil,
 		)
@@ -989,7 +1033,7 @@ func TestMaxImageDimensionLimit(t *testing.T) {
 	// strict モード: 上限ピッタリ (8192x1) はエラーにならない (実用画像を弾かない)
 	t.Run("RunPixelMatch_allows_max_dimension", func(t *testing.T) {
 		img := image.NewRGBA(image.Rect(0, 0, maxImageDimension, 1))
-		_, _, diffCount, _, _, _, _, _, _, err := RunPixelMatch(
+		_, _, diffCount, _, _, _, _, _, _, _, err := RunPixelMatch(
 			encodePNGBytes(t, img), encodePNGBytes(t, img),
 			0.1, false, false, nil,
 		)
@@ -1006,7 +1050,7 @@ func TestMaxImageDimensionLimit(t *testing.T) {
 		oversized := image.NewRGBA(image.Rect(0, 0, 1, maxImageDimension+1))
 		small := image.NewRGBA(image.Rect(0, 0, 100, 100))
 
-		_, _, _, _, _, _, _, err := CalculateLayoutSimilarityWithDiff(oversized, small, false, nil)
+		_, _, _, _, _, _, _, _, err := CalculateLayoutSimilarityWithDiff(oversized, small, false, nil)
 		if err == nil {
 			t.Fatal("Expected an error for oversized image A (1x8193), got nil")
 		}
@@ -1015,7 +1059,7 @@ func TestMaxImageDimensionLimit(t *testing.T) {
 			t.Errorf("Expected error %q, got %q", wantA, err.Error())
 		}
 
-		_, _, _, _, _, _, _, err = CalculateLayoutSimilarityWithDiff(small, oversized, false, nil)
+		_, _, _, _, _, _, _, _, err = CalculateLayoutSimilarityWithDiff(small, oversized, false, nil)
 		if err == nil {
 			t.Fatal("Expected an error for oversized image B (1x8193), got nil")
 		}
@@ -1036,7 +1080,7 @@ func TestRunPixelMatch_DecodeErrorListsSupportedFormats(t *testing.T) {
 	valid := encodePNGBytes(t, image.NewRGBA(image.Rect(0, 0, 2, 2)))
 
 	t.Run("empty_design_bytes", func(t *testing.T) {
-		_, _, _, _, _, _, _, _, _, err := RunPixelMatch(nil, valid, 0.1, false, false, nil)
+		_, _, _, _, _, _, _, _, _, _, err := RunPixelMatch(nil, valid, 0.1, false, false, nil)
 		if err == nil {
 			t.Fatal("Expected decode error for empty design image bytes, got nil")
 		}
@@ -1049,7 +1093,7 @@ func TestRunPixelMatch_DecodeErrorListsSupportedFormats(t *testing.T) {
 	})
 
 	t.Run("text_web_screenshot", func(t *testing.T) {
-		_, _, _, _, _, _, _, _, _, err := RunPixelMatch(valid, []byte("this is not an image"), 0.1, false, false, nil)
+		_, _, _, _, _, _, _, _, _, _, err := RunPixelMatch(valid, []byte("this is not an image"), 0.1, false, false, nil)
 		if err == nil {
 			t.Fatal("Expected decode error for text web screenshot bytes, got nil")
 		}
@@ -1121,7 +1165,7 @@ func TestRunPixelMatch_DiffRegions(t *testing.T) {
 	want := DiffRegion{X: 0, Y: 0, W: 100, H: 100, DiffPixels: 10000}
 
 	t.Run("top_left_100x100_when_generate_diff", func(t *testing.T) {
-		_, _, diffCount, diffURI, _, _, regions, _, _, err := RunPixelMatch(
+		_, _, diffCount, diffURI, _, _, regions, _, _, _, err := RunPixelMatch(
 			encodePNGBytes(t, imgA), encodePNGBytes(t, imgB),
 			0.1, true, false, nil,
 		)
@@ -1143,7 +1187,7 @@ func TestRunPixelMatch_DiffRegions(t *testing.T) {
 	})
 
 	t.Run("regions_without_image_when_generate_diff_false", func(t *testing.T) {
-		_, _, diffCount, diffURI, _, _, regions, _, _, err := RunPixelMatch(
+		_, _, diffCount, diffURI, _, _, regions, _, _, _, err := RunPixelMatch(
 			encodePNGBytes(t, imgA), encodePNGBytes(t, imgB),
 			0.1, false, false, nil,
 		)
@@ -1192,7 +1236,7 @@ func TestRunPixelMatch_DiffRegionCount(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, _, _, _, _, _, regions, regionsTotal, warnings, err := RunPixelMatch(
+			_, _, _, _, _, _, regions, regionsTotal, warnings, _, err := RunPixelMatch(
 				encodePNGBytes(t, dottedImage(0)), encodePNGBytes(t, dottedImage(tc.dots)),
 				0.1, false, false, nil,
 			)
@@ -1239,7 +1283,7 @@ func TestRunPixelMatch_PreDecodeSizeLimit(t *testing.T) {
 			t.Errorf("ValidateImageSizeLimit 30001x1 error: got %q want %q", got, want)
 		}
 
-		_, _, _, _, _, _, _, _, _, err := RunPixelMatch(huge, small, 0.1, false, false, nil)
+		_, _, _, _, _, _, _, _, _, _, err := RunPixelMatch(huge, small, 0.1, false, false, nil)
 		if err == nil {
 			t.Fatal("expected RunPixelMatch to reject oversized design image")
 		}
@@ -1247,7 +1291,7 @@ func TestRunPixelMatch_PreDecodeSizeLimit(t *testing.T) {
 			t.Errorf("RunPixelMatch A error: got %q want %q", got, want)
 		}
 
-		_, _, _, _, _, _, _, _, _, err = RunPixelMatch(small, huge, 0.1, false, false, nil)
+		_, _, _, _, _, _, _, _, _, _, err = RunPixelMatch(small, huge, 0.1, false, false, nil)
 		if err == nil {
 			t.Fatal("expected RunPixelMatch to reject oversized web screenshot")
 		}
@@ -1259,7 +1303,7 @@ func TestRunPixelMatch_PreDecodeSizeLimit(t *testing.T) {
 	t.Run("rejects_over_total_pixels", func(t *testing.T) {
 		// 8000x7000 = 56,000,000 > 50,000,000。各辺は 8192 未満なので #273 ではなく画素上限。
 		huge := pngWithDeclaredSize(8000, 7000)
-		_, _, _, _, _, _, _, _, _, err := RunPixelMatch(huge, small, 0.1, false, false, nil)
+		_, _, _, _, _, _, _, _, _, _, err := RunPixelMatch(huge, small, 0.1, false, false, nil)
 		if err == nil {
 			t.Fatal("expected RunPixelMatch to reject image over total pixel limit")
 		}
@@ -1291,7 +1335,7 @@ func TestCheckImageHeaderSize_BombPNG(t *testing.T) {
 		t.Errorf("CheckImageHeaderSize error: got %q want %q", got, want)
 	}
 
-	_, _, _, _, _, _, _, _, _, err := RunPixelMatch(bomb, small, 0.1, false, false, nil)
+	_, _, _, _, _, _, _, _, _, _, err := RunPixelMatch(bomb, small, 0.1, false, false, nil)
 	if err == nil {
 		t.Fatal("expected RunPixelMatch to reject bomb design image")
 	}
@@ -1299,7 +1343,7 @@ func TestCheckImageHeaderSize_BombPNG(t *testing.T) {
 		t.Errorf("RunPixelMatch A error: got %q want %q", got, want)
 	}
 
-	_, _, _, _, _, _, _, _, _, err = RunPixelMatch(small, bomb, 0.1, false, false, nil)
+	_, _, _, _, _, _, _, _, _, _, err = RunPixelMatch(small, bomb, 0.1, false, false, nil)
 	if err == nil {
 		t.Fatal("expected RunPixelMatch to reject bomb web screenshot")
 	}
@@ -1332,7 +1376,7 @@ func TestRunPixelMatch_WebP_VP8AndVP8L(t *testing.T) {
 			if !bytes.Contains(data, []byte(tc.chunk)) {
 				t.Fatalf("%s: expected %s chunk", tc.file, tc.chunk)
 			}
-			matchRate, _, diffCount, _, _, _, _, _, _, err := RunPixelMatch(data, data, 0.1, false, false, nil)
+			matchRate, _, diffCount, _, _, _, _, _, _, _, err := RunPixelMatch(data, data, 0.1, false, false, nil)
 			if err != nil {
 				t.Fatalf("RunPixelMatch failed for %s: %v", tc.file, err)
 			}
