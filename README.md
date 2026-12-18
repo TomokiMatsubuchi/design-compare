@@ -15,7 +15,7 @@
 | **`layout_tree`**<br>(構造的比較) | **DOM構造 vs Figma構造** | FigmaとWebそれぞれの要素の幾何位置 (Bounding Box JSON) | 親要素に対する相対的なX, Y, Width, Height比率を算出し、要素の並び順や階層が合っているかをデータレベルで比較します。文字や色の違いを完全に無視して**「配置テンプレート（木）」**を検証します。 |
 | **`perceptual`**<br>(知覚的画像VRT) | **空間の明暗配置パターン** | 画像パス / base64 で指定した Figma の画像 vs Web スクショ | 画像を粗く縮小（16x16）してグレースケール化し、Average Hash（aHash）の明暗パターンとして比較します。文字内容やフォント・色の違いを無視し、**「見た目の大まかなレイアウト配置」**が合っているかを判定します。 |
 | **`strict`**<br>(厳密画素VRT) | **画素単位のビジュアル比較** | 画像パス / base64 で指定した Figma の画像 vs Web スクショ | pixelmatch アルゴリズム（Go 実装: github.com/orisano/pixelmatch）を用い、画素単位で色の違いを厳密に比較します（既定ではアンチエイリアスの境界は自動除外。`include_aa=true` で AA 境界も差分に含める）。色味や余白、線の太さなど、**微細なビジュアル差異の検知**に使用します。**両画像はピクセル寸法（縦横の画素数）が完全に一致している必要があります。** Retina 環境の DPR（device pixel ratio）差やフルページ撮影などでサイズが異なる場合は `image size mismatch` エラーになるため、同じビューポートサイズと DPR で両スクリーンショットを撮り直すか、サイズの異なる画像も比較できる `perceptual` モードを使用してください。 |
-| **`layout_integrity`**<br>(レイアウト崩れ検査) | **Web DOMボックス vs CSSビューポート** | Web側の要素の幾何位置 (Bounding Box JSON) のみ（**Figma不要**） | Figmaのデスクトップ/モバイル フレームがピクセルパーフェクトでも、タブレット幅では崩れることがあります。Web DOMのBounding BoxとCSSビューポートだけを比較し、横方向のはみ出し（`viewport_overflow_x`）と親要素からの逸脱（`parent_overflow`）を検出します。既定は iPad **縦向き 768x1024** CSS px。**横向き 1024x768** は `viewport_preset=ipad_landscape`（または `viewport_width`/`viewport_height`）で検査します。縦スクロール（高さ超え）は失敗にしません。 |
+| **`layout_integrity`**<br>(レイアウト崩れ検査) | **Web DOMボックス vs CSSビューポート** | Web側の要素の幾何位置 (Bounding Box JSON) のみ（**Figma不要**） | Figmaのデスクトップ/モバイル フレームがピクセルパーフェクトでも、タブレット幅では崩れることがあります。Web DOMのBounding BoxとCSSビューポートだけを比較し、横方向のはみ出し（`viewport_overflow_x`）と親要素からの逸脱（`parent_overflow`）を検出します（`check_overlap=true` では兄弟要素の重なり `sibling_overlap` も検出）。既定は iPad **縦向き 768x1024** CSS px。**横向き 1024x768** は `viewport_preset=ipad_landscape`（または `viewport_width`/`viewport_height`）で検査します。縦スクロール（高さ超え）は失敗にしません。 |
 
 ### 差分画像 (`diff_image`) の見方 (`perceptual` モード)
 
@@ -111,7 +111,7 @@ Go サーバーのツールの JSON Schema では `figma_layout` / `web_layout` 
 | `web_layout` | string / object[] | `layout_tree` / `layout_integrity` | Web DOM ノードリストの JSON 文字列（インライン指定）。ノードの JSON 配列をそのまま渡すこともできる。単一オブジェクト（ネイティブ / 文字列）は専用エラー。`web_layout_path` と排他で、どちらか一方が必須。 |
 | `web_layout_path` | string | `layout_tree` / `layout_integrity` | Web DOM ノードリスト JSON ファイルのローカルパス。`web_layout` と排他。 |
 
-ファイルパス入力（`image_path_a` / `image_path_b` / `figma_layout_path` / `web_layout_path`）は通常ファイルのみ受け付け、読み込み前にサイズを確認する。上限は画像 512 MiB、レイアウト JSON（インライン文字列も同じ）32 MiB。超過時は読み込まずエラーになる。
+ファイルパス入力（`image_path_a` / `image_path_b` / `figma_layout_path` / `web_layout_path`）は通常ファイルのみ受け付け、読み込み前にサイズを確認する。上限は画像 512 MiB、レイアウト JSON（インライン文字列も同じ）32 MiB。超過時は読み込まずエラーになる。base64 画像入力（`image_a_base64` / `image_b_base64`）も、data URI プレフィックスと空白を除いたペイロード長が画像上限 512 MiB の 4/3（715,827,882 文字）を超える場合はデコードせずエラーになる。
 
 画像の幅・高さはそれぞれ最大 8192px。超過時は自動リサイズされずエラーになるため、比較前にリサイズまたは切り出しが必要。あわせてフルデコード前に総ピクセル 50,000,000 の上限も検査し、超過時は展開せずエラーになる。
 
@@ -128,13 +128,15 @@ Go サーバーのツールの JSON Schema では `figma_layout` / `web_layout` 
 | `absolute_tolerance_px` | number | `layout_tree` | 0 以上 | 未指定時は `threshold` の実効値 | 絶対座標（生 px）空間で比較されるペア（親なし、幅・高さ 0 の親、解決できない `parent`）に対する許容差（px、L2 距離）。親比で比較されるペアには引き続き `threshold`（0.0–1.0）が適用される。未指定時は `threshold` の値を px として使うため、既定 `threshold`=0.15 のときは従来どおり 0.15px で判定され、応答の `absolute_tolerance_px` に実効値が返る（常時）。 |
 | `max_diff_pixels` | integer | `strict` | 0 以上 | 0 | 許容される差分ピクセル数の上限。デフォルトの 0 は「1px でも差分があれば `mismatch`」を意味する。 |
 | `include_aa` | boolean | `strict` | true / false | false | `true` の場合、アンチエイリアス境界ピクセルも差分として数える（pixelmatch の IncludeAntiAlias）。既定 `false` は現行どおり AA 境界を差分カウントから除外する。 |
-| `ignore_nodes` | string / string[] | `layout_tree` / `layout_integrity` | — | 空 | 比較から除外する識別子。カンマ区切り文字列、または文字列要素の JSON 配列（例: `["nav", "#footer"]`）。`layout_tree` では Figma Node ID / Node Name / Web Selector、`layout_integrity` では Web Selector。末尾が `*` のエントリはプレフィックス一致（例: `.ad-*` は `.ad-banner` に一致）として扱われ、命名規則に従うグループを列挙なしで除外できる。どのノードにも一致しなかった除外エントリは `unmatched_ignores` として応答される（プレフィックスエントリは一致ノードが1つも無い場合のみ報告）。全ノードが除外されて比較ペアがなくなった場合は比較を実施せず、status は `skipped`（比較未実施）になる。string / string[] 以外は `argument 'ignore_nodes' must be a string or a JSON array of strings` のエラー。Go サーバーのツールスキーマ上は string 型の宣言なので、MCP 直結でスキーマ検証を行うクライアントではカンマ区切り文字列を使う（Pi 拡張は string / string[] を宣言している）。 |
+| `ignore_nodes` | string / string[] | `layout_tree` / `layout_integrity` | — | 空 | 比較から除外する識別子。カンマ区切り文字列、または文字列要素の JSON 配列（例: `["nav", "#footer"]`）。`layout_tree` では Figma Node ID / Node Name / Web Selector、`layout_integrity` では Web Selector。末尾が `*` のエントリはプレフィックス一致（例: `.ad-*` は `.ad-banner` に一致）として扱われ、命名規則に従うグループを列挙なしで除外できる。先頭が `.` / `#` のエントリはセレクタ種別を区別する（`#card` は `#card` だけに一致し `card` / `.card` には一致しない）。マーカーなしのエントリ（例: `card`、Figma ノード名）は `.card` / `#card` のノードにも一致する。どのノードにも一致しなかった除外エントリは `unmatched_ignores` として応答される（プレフィックスエントリは一致ノードが1つも無い場合のみ報告）。全ノードが除外されて比較ペアがなくなった場合は比較を実施せず、status は `skipped`（比較未実施）になる。string / string[] 以外は `argument 'ignore_nodes' must be a string or a JSON array of strings` のエラー。Go サーバーのツールスキーマ上は string 型の宣言なので、MCP 直結でスキーマ検証を行うクライアントではカンマ区切り文字列を使う（Pi 拡張は string / string[] を宣言している）。 |
 | `ignore_region` | string / string[] | 全モード | — | 空 | 除外する矩形領域。`x,y,w,h`（px 単位、`w,h > 0` 必須。`perceptual` / `strict` では `x,y >= 0`、`layout_tree` / `layout_integrity` では負の `x`/`y` も可）をセミコロン区切りで列挙（例: `10,20,100,50;200,300,80,60`）、または各要素が `x,y,w,h` の文字列 JSON 配列（例: `["10,20,100,50","200,300,80,60"]`）。各値は小数可で、格納時に整数へ丸められる。`perceptual` / `strict` では比較前に両画像を白でマスクし、パースできた領域数は応答の `ignored_regions` に常に含まれる。画像と全く交差しない領域は `out_of_bounds_regions` として応答される。画像と交差するが一部が画像外へはみ出す領域はクリップされて意図より狭くマスクされるため、`partially_out_of_bounds_regions` として応答される。`perceptual` で両画像のサイズが異なる場合、同じ `x,y,w,h` は各画像自身のピクセル座標として適用されるため別の領域をマスクし得る（範囲内なら `out_of_bounds_regions` は出ない）。`details` に注記し、`warnings` にも同じ注意を付ける。`layout_tree` / `layout_integrity` では BoundingBox の中心点が領域内にあるノードを除外し（`layout_tree` では両側から、`layout_integrity` では Web ノードを）、除外数は `ignored_count` に加算される（全件除外時は `skipped`）。どのノード中心とも重ならない領域は `unmatched_ignore_regions` として応答される。`layout_tree` では Figma 側・Web 側に同一の領域座標が適用される（Figma キャンバスにオフセットがある場合は要座標合わせ）。string / string[] 以外は `argument 'ignore_region' must be a string or a JSON array of strings` のエラー。Go サーバーのツールスキーマ上は string 型の宣言なので、MCP 直結でスキーマ検証を行うクライアントではセミコロン区切り文字列を使う（Pi 拡張は string / string[] を宣言している）。 |
 | `viewport_preset` | string | `layout_integrity` | `ipad_portrait` / `ipad_landscape` | 未指定時は縦向き相当 | iPad 既定サイズ。`ipad_portrait` = 768×1024、`ipad_landscape` = 1024×768。 |
 | `viewport_width` | number | `layout_integrity` | 0 より大 | 768 | CSS ピクセルのビューポート幅。指定時は `viewport_preset` の幅を上書きする。 |
 | `viewport_height` | number | `layout_integrity` | 0 より大 | 1024 | CSS ピクセルのビューポート高さ。指定時は `viewport_preset` の高さを上書きする。 |
 | `count_extra_web` | boolean | `layout_tree` | true / false | false | `true` の場合、どの Figma ノードにもマッチしなかった Web ノード（実装側の余分な要素）を一致率の分母に加算して一致率を下げる。 |
+| `check_overlap` | boolean | `layout_integrity` | true / false | false | `true` の場合、検査対象ノード（`ignore_nodes` / `ignore_region` 適用後・非ゼロ幾何）の全ペアのうち、`parent` の連鎖で祖先・子孫の関係にないものの Bounding Box が幅・高さともに 1px 超で交差するとき `sibling_overlap` を返す。`detail` に重なっている相手の selector と交差の幅・高さ（px）、`overflow_px` に交差の幅と高さの小さい方が入る（`edge` は空、`child_edge` / `limit_edge` は 0）。既定 `false` では既存の応答は変わらない。意図的な重なり（ドロップダウン等）は `ignore_nodes` で除外する。実効値は応答の `check_overlap` に返る。 |
 | `max_details` | integer | `layout_tree` / `layout_integrity` | 0 以上 | 0 | `details` 行の最大件数。0（未指定）は無制限。1 以上のとき先頭から指定件数に切り詰め、末尾に `... and N more details omitted (max_details=M)` を付ける。`layout_tree` は加えて `mismatched_pairs` / `mismatched_nodes` / `extra_web_nodes` も同じ件数に切り詰め、省略時は `mismatched_pairs_omitted` / `extra_web_nodes_omitted` を返す（`extra_web_count` は実件数のまま。`ignored_nodes` は `ignored_count` と一致させるため対象外）。`layout_integrity` は `details` と `issues` を同じ件数に切り詰め、省略時は `issues_omitted` を返す（`issue_count` は実件数のまま）。 |
+| `max_diff_cells` | integer | `perceptual` | 0 以上 | 0 | `diff_cells` の最大件数。0（未指定）は無制限。1 以上のとき先頭（行優先順）から指定件数に切り詰め、省略した件数を `diff_cells_omitted` で返す。`diff_blocks` / `total_blocks` / `diff_region` は影響を受けず、全不一致セルを表す。CLI では `--max-diff-cells` に対応する。 |
 | `max_matched_details` | integer | `layout_tree` | 0 以上 | 20（未指定時） | `details` の一致ペア行（`Matched: '…' ↔ '…'`）の最大件数。未指定時は 20。超過時は先頭から指定件数を残し、末尾に `... and N more matched pairs omitted (max_matched_details=M)` を付ける。明示的な 0 は無制限。`matched_nodes` / `matched_pairs` は全件のまま返す。`max_details` とは独立に適用され、`max_details` の切り詰めはその後に行われる。CLI では `--max-matched-details` に対応する。 |
 | `generate_diff` | boolean | `perceptual` / `strict` | true / false | true | `false` の場合は差分画像の PNG/base64 化を行わず、`diff_image` は空文字列で返される。`strict` の `diff_regions` は in-memory マスクから算出するため `false` でも返る。 |
 | `diff_on_mismatch` | boolean | `perceptual` / `strict` | true / false | false | `true` かつ判定が `success` の場合、応答の `diff_image` を空文字列にする（失敗時の分析用に差分画像は残しつつ、成功時のトークン消費を抑える）。`generate_diff=false` のときはもともと空。 |
@@ -191,7 +193,7 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 
 ## 3. レスポンスフィールド (`compare_design`)
 
-`compare_design` の成功時レスポンス（ツール実行エラーではない JSON）のフィールドをモード別に示します。合否分岐やリトライは文字列の `match_rate`（例: `"100.00%"`）ではなく数値の `match_rate_value`（0.0–100.0）と `status` を使ってください。
+`compare_design` の成功時レスポンス（ツール実行エラーではない JSON）のフィールドをモード別に示します。合否は `status` が唯一の判定です。`match_rate`（例: `"100.00%"`）は表示用文字列なのでパースしないでください。数値の一致率が必要なときは、判定と同じ値を見たいなら `judged_match_rate`、丸め前の生値を見たいなら `match_rate_value` を使ってください。
 
 ### `status` の取りうる値
 
@@ -210,10 +212,11 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 | `status` | string | 上記の合否。 |
 | `mode` | string | 実行したモード名。 |
 | `match_rate` | string | 一致率の表示用文字列（`%.2f%%`）。パースせず表示に使う。 |
-| `match_rate_value` | number | 一致率（0.0–100.0）。`pass_rate` / `min_match` と直接大小比較できる。 |
+| `match_rate_value` | number | 丸め前の一致率の生値（0.0–100.0）。合否は小数第2位に丸めた値で判定するため、丸め帯では `pass_rate` / `min_match` との大小比較が `status` と食い違うことがある。合否の再判定には使わない。 |
+| `judged_match_rate` | number | 合否判定に実際に使った一致率（`match_rate_value` を小数第2位に丸めた値、`match_rate` の表示桁と同じ）。`pass_rate` / `min_match` と直接大小比較できる。 |
 | `details` | string / string[] | 人間向けの補足。`layout_tree` は文字列配列、画像モードも配列。 |
 
-`layout_integrity` は Figma 比較ではないため `match_rate` / `match_rate_value` を返しません（`status` / `mode` / `details` は返す）。
+`layout_integrity` は Figma 比較ではないため `match_rate` / `match_rate_value` / `judged_match_rate` を返しません（`status` / `mode` / `details` は返す）。
 
 ### `layout_tree`
 
@@ -262,6 +265,7 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 | `out_of_bounds_regions` | string[] | 非空時のみ | 画像と交差しない `ignore_region`。 |
 | `partially_out_of_bounds_regions` | string[] | 非空時のみ | 画像と交差するが一部が画像外へはみ出す `ignore_region`（はみ出した分はマスクされない）。 |
 | `diff_cells` | object[] | 非空時のみ | 不一致セルの `{grid_x, grid_y}`（16x16、0–15）。 |
+| `diff_cells_omitted` | number | 切り詰め時のみ | `diff_cells` から省略した件数（`max_diff_cells` > 0 かつ不一致セル数が上限超のとき）。 |
 | `diff_region` | string | 非空時のみ | 不一致セルの bounding box（画像 A の `"x,y,w,h"`）。 |
 
 ### `strict`
@@ -299,6 +303,7 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 | `skipped_zero_geometry_nodes` | number | 常時 | `w`/`h` ≤ 0 のため検査しなかったノード数（0 のときも返る。`status` / `checked_nodes` は変えない。検査対象が残る場合は `details` の要約行直後にも件数を出す。全件ゼロのときは既存の 1 行メッセージのみ） |
 | `parent_checked_nodes` | number | 常時 | `parent` を解決して包含検査した件数。0 なら `parent_overflow` 未適用（`details` の要約行に注記。`layout_tree` の `absolute_mode_pairs` と同種） |
 | `issue_count` | number | 常時 | 検出した崩れ件数 |
+| `check_overlap` | boolean | 常時 | 兄弟要素の重なり検査（`sibling_overlap`）を行ったか（未指定時は既定 `false`） |
 | `issues` | object[] | 崩れあり | 各件の `type` / `selector` / `detail` / `edge`（`left` / `right` / `top` / `bottom`）/ `overflow_px`（はみ出し量の正の px）/ `child_edge`（はみ出した子の辺の座標。左・上は負値もあり得る）/ `limit_edge`（超えた上限。`viewport_overflow_x` は viewport の該当辺で、`right` は `viewport_width`・`left` は `0`。`parent_overflow` は親の該当辺）/ `node`（対象ノードの `x` / `y` / `w` / `h`）。`overflow_px` は常に `child_edge` と `limit_edge` の差の絶対値。`parent_overflow` のときは `parent_selector` も付く。`max_details` > 0 のときは先頭からその件数までに切り詰め（`issue_count` は実件数のまま） |
 | `issues_omitted` | number | 切り詰め時のみ | `issues` から省略した件数（`max_details` > 0 かつ実件数が上限超のとき） |
 | `details` | string[] | 常時 | 要約行＋各 issue の detail。`parent_overflow` スキップ時は要約に件数を追記。`parent_checked_nodes=0` のときは未適用注記を同じ要約行に追記（`max_details` の切り詰めで issue の detail を押し出さないため）。過半数ゼロ幾何のときは `checked_nodes` と入力差の 1 行も付く。少数の零サイズ除外時は `skipped_zero_geometry` に対応する 1 行注記も付く。ゼロ幾何除外があるときは要約行の直後に `<N> nodes were not checked because their width/height is 0 (hidden elements or mis-keyed geometry)` の行も付く（全件ゼロ・全件除外のときは付かない）。`max_details` > 0 のときは先頭からその件数＋省略行（`... and N more details omitted`）になる |
@@ -350,7 +355,7 @@ base64 -w0 a.png | ./design-compare --mode strict --image-a-base64 - --image-b b
 
 既定では応答 JSON の `diff_image` に base64 PNG が入ります。ターミナルや CI で合否だけを見る場合は `--generate-diff=false`、不一致時だけ画像が欲しい場合は `--diff-on-mismatch` を使ってください（CLI の既定値は MCP と同じで変えていません）。
 
-主なフラグ: `--mode` / `--image-a` / `--image-b` / `--image-a-base64` / `--image-b-base64` / `--image-a-base64-file` / `--image-b-base64-file` / `--figma-layout` / `--web-layout` / `--figma-layout-file` / `--web-layout-file` / `--threshold` / `--min-match` / `--pass-rate` / `--max-diff-pixels` / `--include-aa` / `--ignore-region` / `--generate-diff` / `--viewport-preset` / `--viewport-width` / `--viewport-height` / `--ignore-nodes` / `--count-extra-web` / `--max-details` / `--diff-on-mismatch` / `--diff-image-content` / `--diff-image-out` / `--diff-out` / `--fail-on-warnings` / `--version`
+主なフラグ: `--mode` / `--image-a` / `--image-b` / `--image-a-base64` / `--image-b-base64` / `--image-a-base64-file` / `--image-b-base64-file` / `--figma-layout` / `--web-layout` / `--figma-layout-file` / `--web-layout-file` / `--threshold` / `--min-match` / `--pass-rate` / `--max-diff-pixels` / `--include-aa` / `--ignore-region` / `--generate-diff` / `--viewport-preset` / `--viewport-width` / `--viewport-height` / `--ignore-nodes` / `--count-extra-web` / `--max-details` / `--max-diff-cells` / `--diff-on-mismatch` / `--diff-image-content` / `--diff-image-out` / `--diff-out` / `--fail-on-warnings` / `--version`
 
 真偽値フラグは `--include-aa`（値なしで true）または `--generate-diff=false` の形式で指定し、空白区切りの値（例: `--generate-diff false`）は受け付けません。位置引数や解釈できなかった引数はエラーになります。
 
@@ -519,7 +524,9 @@ pi remove npm:design-compare   # アンインストール
 | `web_layout` / `web_layout_path` | `layout_tree`, `layout_integrity` |
 | `ignore_nodes` | `layout_tree`, `layout_integrity` |
 | `count_extra_web` / `pass_rate` / `absolute_tolerance_px` / `max_matched_details` | `layout_tree` |
+| `check_overlap` | `layout_integrity` |
 | `max_details` | `layout_tree`, `layout_integrity` |
+| `max_diff_cells` | `perceptual` |
 | `ignore_region` | `layout_tree`, `perceptual`, `strict`, `layout_integrity` |
 | `generate_diff` / `diff_on_mismatch` / `diff_image_content` / `min_match` | `perceptual`, `strict` |
 | `max_diff_pixels` / `include_aa` | `strict` |

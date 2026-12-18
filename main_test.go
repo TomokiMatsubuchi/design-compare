@@ -15,6 +15,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -425,7 +426,7 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			t.Errorf("Expected no unmatched_ignores for valid entry 'nav', got %v", resultIgnore["unmatched_ignores"])
 		}
 
-		// C2: Web selector ".nav" を除外して一致させるケース
+		// C2: '.' 付きの ".nav" は Web selector ".nav" だけを除外し、Figma 名 "nav" は残る (Issue #1127)
 		reqIgnoreWeb := mcp.CallToolRequest{
 			Params: mcp.CallToolParams{
 				Arguments: map[string]any{
@@ -443,11 +444,15 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 		var resultIgnoreWeb map[string]interface{}
 		json.Unmarshal([]byte(resIgnoreWeb.Content[0].(mcp.TextContent).Text), &resultIgnoreWeb)
-		if resultIgnoreWeb["status"] != "success" || resultIgnoreWeb["match_rate"] != "100.00%" {
-			t.Errorf("Expected LayoutTree success and 100%% match after ignoring '.nav', got status=%v, rate=%v", resultIgnoreWeb["status"], resultIgnoreWeb["match_rate"])
+		if resultIgnoreWeb["status"] == "success" {
+			t.Errorf("Expected LayoutTree not success while Figma 'nav' remains after ignoring '.nav', got status=%v, rate=%v", resultIgnoreWeb["status"], resultIgnoreWeb["match_rate"])
 		}
-		if got := resultIgnoreWeb["ignored_count"]; got != float64(2) {
-			t.Errorf("Expected ignored_count=2 after ignoring '.nav', got %v", got)
+		if got := resultIgnoreWeb["ignored_count"]; got != float64(1) {
+			t.Errorf("Expected ignored_count=1 (web .nav only) after ignoring '.nav', got %v", got)
+		}
+		ignoredWeb, ok := resultIgnoreWeb["ignored_nodes"].([]interface{})
+		if !ok || len(ignoredWeb) != 1 || ignoredWeb[0] != "web:.nav" {
+			t.Errorf("Expected ignored_nodes=[web:.nav], got %v", resultIgnoreWeb["ignored_nodes"])
 		}
 
 		// C3: 有効なエントリと無効なエントリ（スペルミス）を混在させたケース。
@@ -674,6 +679,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 		if got, want := resultRounded["match_rate_value"], float64(2)/3*100; got != want {
 			t.Errorf("Expected raw match_rate_value=%v, got %v", want, got)
+		}
+		if got := resultRounded["judged_match_rate"]; got != 66.67 {
+			t.Errorf("Expected judged_match_rate=66.67 (rounded value used for the verdict), got %v", got)
 		}
 	})
 
@@ -3442,9 +3450,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			if !ok {
 				t.Fatalf("Expected details array, got %v", resultCap["details"])
 			}
-			// layout_tree と同じ LimitLayoutTreeDetails: 先頭 max_details 件 + omit 行
-			if len(detailsCap) != 3 {
-				t.Fatalf("Expected 2 kept details + omit line, got %d: %v", len(detailsCap), detailsCap)
+			// 要約行は常に残し、issue detail は先頭 max_details 件 + omit 行
+			if len(detailsCap) != 4 {
+				t.Fatalf("Expected summary + 2 kept issue details + omit line, got %d: %v", len(detailsCap), detailsCap)
 			}
 			summary, _ := detailsCap[0].(string)
 			if !strings.Contains(summary, "Found 3 layout issues") {
@@ -3458,7 +3466,7 @@ func TestVRTUnifiedCompare(t *testing.T) {
 				t.Errorf("Expected the first issue detail to survive truncation, got %q", kept)
 			}
 			omit, _ := detailsCap[len(detailsCap)-1].(string)
-			if omit != "... and 2 more details omitted (max_details=2)" {
+			if omit != "... and 1 more details omitted (max_details=2)" {
 				t.Errorf("Expected omit line, got %q", omit)
 			}
 			// issue_count は総数のまま、issues は同じ max_details で打ち切り（Issue #679）
@@ -3478,6 +3486,42 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			// 省略件数は issues_omitted（非空時のみ。Issue #698）
 			if got := resultCap["issues_omitted"]; got != float64(1) {
 				t.Errorf("issues_omitted=%v, want 1", got)
+			}
+
+			// ゼロ幾何の説明行は max_details=1 でも残る（Issue #1187）
+			zeroGeom := `[
+				{"selector":"#a","x":2000,"y":0,"w":100,"h":100},
+				{"selector":"#b","x":3000,"y":0,"w":100,"h":100},
+				{"selector":"#c","x":0,"y":0,"w":0,"h":0},
+				{"selector":"#d","x":0,"y":0,"w":0,"h":0},
+				{"selector":"#e","x":0,"y":0,"w":0,"h":0}
+			]`
+			resZero1, err := compareDesignHandler(context.Background(), mcp.CallToolRequest{
+				Params: mcp.CallToolParams{
+					Arguments: map[string]any{
+						"mode":        "layout_integrity",
+						"web_layout":  zeroGeom,
+						"max_details": 1.0,
+					},
+				},
+			})
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			var resultZero1 map[string]interface{}
+			json.Unmarshal([]byte(resZero1.Content[0].(mcp.TextContent).Text), &resultZero1)
+			detailsZero1, _ := resultZero1["details"].([]interface{})
+			foundZeroGeom := false
+			for _, d := range detailsZero1 {
+				if s, _ := d.(string); strings.Contains(s, "3 of 5 Web nodes have zero width/height and were excluded from checks (checked_nodes=2)") {
+					foundZeroGeom = true
+				}
+			}
+			if !foundZeroGeom {
+				t.Errorf("zero-geometry explanation line must survive max_details=1, got %v", detailsZero1)
+			}
+			if omit, _ := detailsZero1[len(detailsZero1)-1].(string); omit != "... and 1 more details omitted (max_details=1)" {
+				t.Errorf("Expected omit line last, got %q", omit)
 			}
 		})
 	})
@@ -3662,6 +3706,71 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 		assertDiffDataURI(t, result)
 		assertPerceptualPathDDiffCells(t, result)
+	})
+
+	// max_diff_cells: diff_cells のみ先頭から切り詰め、diff_blocks / diff_region は不変
+	t.Run("Perceptual_MaxDiffCells", func(t *testing.T) {
+		call := func(extra map[string]any) (map[string]interface{}, *mcp.CallToolResult) {
+			t.Helper()
+			args := map[string]any{
+				"mode":         "perceptual",
+				"image_path_a": pathA,
+				"image_path_b": pathD,
+			}
+			for k, v := range extra {
+				args[k] = v
+			}
+			res, err := compareDesignHandler(context.Background(), mcp.CallToolRequest{
+				Params: mcp.CallToolParams{Arguments: args},
+			})
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			var result map[string]interface{}
+			json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+			return result, res
+		}
+
+		full, _ := call(nil)
+		assertPerceptualPathDDiffCells(t, full)
+		fullCells := full["diff_cells"].([]interface{})
+		if _, ok := full["diff_cells_omitted"]; ok {
+			t.Errorf("diff_cells_omitted should be absent when max_diff_cells is unset, got %v", full["diff_cells_omitted"])
+		}
+
+		for _, limit := range []float64{0, 1000} {
+			result, _ := call(map[string]any{"max_diff_cells": limit})
+			assertPerceptualPathDDiffCells(t, result)
+			if _, ok := result["diff_cells_omitted"]; ok {
+				t.Errorf("max_diff_cells=%v: diff_cells_omitted should be absent, got %v", limit, result["diff_cells_omitted"])
+			}
+		}
+
+		limited, _ := call(map[string]any{"max_diff_cells": 32.0})
+		cells, ok := limited["diff_cells"].([]interface{})
+		if !ok || len(cells) != 32 {
+			t.Fatalf("Expected 32 diff_cells with max_diff_cells=32, got %v", limited["diff_cells"])
+		}
+		if fmt.Sprint(cells) != fmt.Sprint(fullCells[:32]) {
+			t.Errorf("Expected the first 32 cells of the full list, got %v", cells)
+		}
+		if limited["diff_cells_omitted"] != float64(96) {
+			t.Errorf("diff_cells_omitted=%v, want 96", limited["diff_cells_omitted"])
+		}
+		if limited["diff_blocks"] != full["diff_blocks"] {
+			t.Errorf("diff_blocks=%v, want unchanged %v", limited["diff_blocks"], full["diff_blocks"])
+		}
+		if limited["diff_region"] != full["diff_region"] {
+			t.Errorf("diff_region=%v, want unchanged %v", limited["diff_region"], full["diff_region"])
+		}
+
+		_, resNeg := call(map[string]any{"max_diff_cells": -1.0})
+		if !resNeg.IsError {
+			t.Fatalf("Expected error for max_diff_cells=-1")
+		}
+		if msg := resNeg.Content[0].(mcp.TextContent).Text; msg != "max_diff_cells must be >= 0 (0 = unlimited)." {
+			t.Errorf("unexpected error message: %q", msg)
+		}
 	})
 
 	// generate_diff=false で差分画像の生成を省略し、temp ファイルを作らない
@@ -4448,6 +4557,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 		if result["status"] != "success" {
 			t.Errorf("Expected success when displayed match_rate equals min_match=98.05, got status=%v", result["status"])
+		}
+		if got := result["judged_match_rate"]; got != 98.05 {
+			t.Errorf("Expected judged_match_rate=98.05 (rounded value used for the verdict), got %v", got)
 		}
 	})
 
@@ -5516,6 +5628,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		if result["status"] != "success" {
 			t.Errorf("Expected success when displayed match_rate equals min_match=98, got status=%v value=%v", result["status"], result["match_rate_value"])
 		}
+		if got := result["judged_match_rate"]; got != 98.0 {
+			t.Errorf("Expected judged_match_rate=98 (rounded value used for the verdict), got %v", got)
+		}
 	})
 
 	// min_match のみ指定し一致率は合格だが max_diff_pixels 既定 0 で mismatch のとき、
@@ -6285,6 +6400,7 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			{"layout_tree", "ignore_region", "0,0,10,10", false, ""},
 			{"layout_tree", "count_extra_web", true, false, ""},
 			{"layout_tree", "max_details", 2.0, false, ""},
+			{"layout_tree", "max_diff_cells", 2.0, true, ""},
 			{"layout_tree", "pass_rate", 90.0, false, ""},
 			{"layout_tree", "threshold", 0.15, false, ""},
 			// perceptual: レイアウト入力・layout_tree 専用パラメータは非対応
@@ -6305,6 +6421,7 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			{"perceptual", "generate_diff", false, false, ""},
 			{"perceptual", "diff_on_mismatch", true, false, ""},
 			{"perceptual", "diff_image_content", true, false, ""},
+			{"perceptual", "max_diff_cells", 2.0, false, ""},
 			// strict: レイアウト入力・layout_tree 専用パラメータは非対応
 			{"strict", "figma_layout", figmaLayout, true, ""},
 			{"strict", "figma_layout_path", "/tmp/nonexistent.json", true, ""},
@@ -6313,6 +6430,7 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			{"strict", "ignore_nodes", "nav", true, " (use 'ignore_region' instead)"},
 			{"strict", "count_extra_web", true, true, ""},
 			{"strict", "max_details", 2.0, true, ""},
+			{"strict", "max_diff_cells", 2.0, true, ""},
 			{"strict", "pass_rate", 90.0, true, " (use 'min_match' instead)"},
 			// strict: 対応パラメータはエラーにならない
 			{"strict", "max_diff_pixels", 100000.0, false, ""},
@@ -6336,7 +6454,10 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			{"layout_integrity", "generate_diff", false, true, ""},
 			{"layout_integrity", "diff_image_content", true, true, ""},
 			{"layout_integrity", "count_extra_web", true, true, ""},
+			{"layout_integrity", "check_overlap", true, false, ""},
+			{"layout_tree", "check_overlap", true, true, ""},
 			{"layout_integrity", "max_details", 2.0, false, ""},
+			{"layout_integrity", "max_diff_cells", 2.0, true, ""},
 			{"layout_integrity", "ignore_nodes", "#page", false, ""},
 			{"layout_integrity", "ignore_region", "0,0,10,10", false, ""},
 			{"layout_integrity", "viewport_width", 768.0, false, ""},
@@ -6633,8 +6754,8 @@ func TestVRTUnifiedCompare(t *testing.T) {
 				t.Fatalf("Expected decode error for text design image, got content=%v", res.Content[0].(mcp.TextContent).Text)
 			}
 			got := res.Content[0].(mcp.TextContent).Text
-			if !strings.Contains(got, "failed to decode design image") {
-				t.Errorf("Expected design-image decode error, got %q", got)
+			if !strings.Contains(got, "failed to decode image A") {
+				t.Errorf("Expected image A decode error, got %q", got)
 			}
 			if !strings.Contains(got, formatsHint) {
 				t.Errorf("Expected supported-formats hint, got %q", got)
@@ -7414,7 +7535,66 @@ func TestResolveImageInput_FileSizeLimit(t *testing.T) {
 		if err != nil && strings.Contains(err.Error(), "too large") {
 			t.Errorf("at-limit payload must not hit size limit, got %q", err.Error())
 		}
+
+		// 折り返し空白を含む巨大 data URI も同じ文面で拒否し、上限ちょうどは通す (Issue #1066)。
+		wrapped := "\n data:image/png;base64,\n" + over[:10] + "\r\n" + over[10:]
+		_, err = resolveImageInput("", wrapped, "image_path_a", "image_a_base64")
+		if err == nil || err.Error() != wantB64 {
+			t.Errorf("wrapped data URI error: got %v want %q", err, wantB64)
+		}
+		wrappedAtLimit := "\n data:image/png;base64,\n" + atLimit[:10] + "\r\n" + atLimit[10:]
+		_, err = resolveImageInput("", wrappedAtLimit, "image_path_a", "image_a_base64")
+		if err != nil && strings.Contains(err.Error(), "too large") {
+			t.Errorf("wrapped at-limit payload must not hit size limit, got %q", err.Error())
+		}
 	})
+}
+
+// TestBase64PayloadLenLowerBound はコピー前の見積もりが、resolveImageInput が空白と
+// data URI プレフィックスを除いた後のペイロード長を超えず、プレフィックスが連続していれば
+// 一致し、アロケーションしないことを検証する (Issue #1066)。
+func TestBase64PayloadLenLowerBound(t *testing.T) {
+	stripped := func(s string) string {
+		p := strings.Join(strings.Fields(s), "")
+		if strings.HasPrefix(p, "data:") {
+			if i := strings.Index(p, ";base64,"); i >= 0 {
+				p = p[i+len(";base64,"):]
+			}
+		}
+		return p
+	}
+	pieces := []string{"d", "data:", "da", "ta:", "image/png", ";base64,", ";base", "64,", "A", "QUJD", "=",
+		" ", "\n", "\r\n", "\t", "\v", "\f", "\u0085", "\u00a0", "\u3000", "\xff", "\xc2", "あ"}
+	rng := rand.New(rand.NewPCG(1066, 1))
+	for iter := 0; iter < 20000; iter++ {
+		var b strings.Builder
+		for k := rng.IntN(12); k > 0; k-- {
+			b.WriteString(pieces[rng.IntN(len(pieces))])
+		}
+		s := b.String()
+		if got, want := nonSpaceLen(s), int64(len(strings.Join(strings.Fields(s), ""))); got != want {
+			t.Fatalf("nonSpaceLen(%q) = %d, want %d", s, got, want)
+		}
+		if got, want := hasNonSpacePrefix(s, "data:"), strings.HasPrefix(strings.Join(strings.Fields(s), ""), "data:"); got != want {
+			t.Fatalf("hasNonSpacePrefix(%q) = %v, want %v", s, got, want)
+		}
+		payload := stripped(s)
+		got := base64PayloadLenLowerBound(s)
+		if got > int64(len(payload)) {
+			t.Fatalf("base64PayloadLenLowerBound(%q) = %d exceeds payload length %d", s, got, len(payload))
+		}
+		if !strings.HasPrefix(strings.Join(strings.Fields(s), ""), "data:") && got != int64(len(payload)) {
+			t.Fatalf("bare input %q: got %d want %d", s, got, len(payload))
+		}
+	}
+
+	src := " data:image/png;base64,\r\n" + strings.Repeat("QUJD\n", 1000)
+	if got, want := base64PayloadLenLowerBound(src), int64(len(stripped(src))); got != want {
+		t.Errorf("contiguous prefix: got %d want %d", got, want)
+	}
+	if allocs := testing.AllocsPerRun(10, func() { base64PayloadLenLowerBound(src) }); allocs != 0 {
+		t.Errorf("base64PayloadLenLowerBound allocated %v times, want 0", allocs)
+	}
 }
 
 // TestResolveLayoutInput_SizeLimit は layout JSON のインライン文字列長と
@@ -7801,6 +7981,7 @@ func TestTypedArgHelpers(t *testing.T) {
 			{"max_diff_pixels", 2.9},
 			{"generate_diff", "abc"},
 			{"count_extra_web", ""},
+			{"check_overlap", "abc"},
 		}
 		for _, tc := range cases {
 			req := reqWithArgs(map[string]any{tc.key: tc.val})
@@ -7895,6 +8076,8 @@ func TestTypedArgHelpers(t *testing.T) {
 			{"max_diff_pixels", math.Inf(1)},
 			{"max_details", math.NaN()},
 			{"max_details", math.Inf(1)},
+			{"max_diff_cells", math.NaN()},
+			{"max_diff_cells", math.Inf(1)},
 		}
 		for _, tc := range cases {
 			req := reqWithArgs(map[string]any{tc.key: tc.val})
@@ -7902,7 +8085,7 @@ func TestTypedArgHelpers(t *testing.T) {
 			switch tc.key {
 			case "threshold", "min_match", "viewport_width":
 				_, err = floatArg(req, tc.key, 0)
-			case "max_diff_pixels", "max_details":
+			case "max_diff_pixels", "max_details", "max_diff_cells":
 				_, err = intArg(req, tc.key, 0)
 			}
 			if err == nil {
@@ -8699,7 +8882,7 @@ func TestModeParamSupportMatchesToolSchema(t *testing.T) {
 // integer 型で宣言され、小数を送れないスキーマであることを固定する。
 func TestIntegerParamsSchemaType(t *testing.T) {
 	props := newCompareDesignTool().InputSchema.Properties
-	for _, param := range []string{"max_details", "max_diff_pixels"} {
+	for _, param := range []string{"max_details", "max_diff_pixels", "max_diff_cells"} {
 		raw, ok := props[param]
 		if !ok {
 			t.Errorf("InputSchema.Properties missing %q", param)

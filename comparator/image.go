@@ -43,6 +43,18 @@ type DiffCell struct {
 	GridY int `json:"grid_y"`
 }
 
+// LimitDiffCells は perceptual の diff_cells を maxCells 件に切り詰める。
+// maxCells <= 0 のときは無制限（全件）。先頭（行優先順）から maxCells 件を残し、
+// 省略件数を omitted で返す（0 のときは応答に diff_cells_omitted を載せる必要なし）。
+// diff_blocks / total_blocks / diff_region は触らない（呼び出し側が全不一致セルのまま返す）。
+func LimitDiffCells(cells []DiffCell, maxCells int) (limited []DiffCell, omitted int) {
+	keep, omitted := limitMaxKeep(len(cells), maxCells)
+	if omitted == 0 {
+		return cells, 0
+	}
+	return cells[:keep], omitted
+}
+
 // DiffRegion は strict 応答の diff_regions として返す差分の bounding box。
 // pixelmatch 差分画像上の赤ピクセル (既定 diffColor) を 4 近傍連結成分に
 // 分割した各領域のピクセル座標と差分ピクセル数。アンチエイリアス除外の黄は含めない。
@@ -243,7 +255,7 @@ func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff,
 	}
 	imgA, _, err := image.Decode(bytes.NewReader(imgABytes))
 	if err != nil {
-		return 0, 0, 0, "", nil, "", nil, 0, nil, nil, decodeImageError("design image", err)
+		return 0, 0, 0, "", nil, "", nil, 0, nil, nil, decodeImageError("image A", err)
 	}
 
 	if err := ValidateImageSizeLimit(imgBBytes, "web screenshot"); err != nil {
@@ -251,7 +263,7 @@ func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff,
 	}
 	imgB, _, err := image.Decode(bytes.NewReader(imgBBytes))
 	if err != nil {
-		return 0, 0, 0, "", nil, "", nil, 0, nil, nil, decodeImageError("web screenshot", err)
+		return 0, 0, 0, "", nil, "", nil, 0, nil, nil, decodeImageError("image B", err)
 	}
 
 	normA, normB, err := ensureSameSize(imgA, imgB)

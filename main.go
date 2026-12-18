@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"design-compare/comparator"
 
@@ -39,7 +41,7 @@ func main() {
 
 // version は MCP serverInfo と CLI --version の共通の版番号。
 // release.yml がリリース時に package.json と同じ値へ書き換える。
-const version = "1.0.16"
+const version = "1.0.17"
 
 // mcpInstructions は initialize 応答の instructions に載せ、ツール説明だけを
 // 読むクライアントが strict でサイズ不一致エラーを起こしにくいようにする。
@@ -115,7 +117,7 @@ func newCompareDesignTool() mcp.Tool {
 			mcp.Description("CSS pixel viewport height for 'layout_integrity' only (default 1024, iPad portrait); passing it in another mode is rejected as an unsupported parameter. Must be greater than 0. Combined with viewport_preset, an explicit value overrides the preset height"),
 		),
 		mcp.WithString("ignore_nodes",
-			mcp.Description("Comma-separated list of Figma Node IDs, Figma Node Names, or Web Selectors to ignore (for 'layout_tree' and 'layout_integrity' modes). A JSON array of strings (e.g. [\"#ad-banner\",\".cookie\"]) is also accepted and joined the same way; non-string, non-array values are rejected. In 'layout_integrity' only Web selectors apply. An entry ending with '*' matches by prefix (e.g. '.ad-*' matches '.ad-banner', 'Icon/*' matches 'Icon/Home'), so naming-convention groups can be excluded without enumerating every element; a prefix entry that matches no node is reported in 'unmatched_ignores'."),
+			mcp.Description("Comma-separated list of Figma Node IDs, Figma Node Names, or Web Selectors to ignore (for 'layout_tree' and 'layout_integrity' modes). A JSON array of strings (e.g. [\"#ad-banner\",\".cookie\"]) is also accepted and joined the same way; non-string, non-array values are rejected. In 'layout_integrity' only Web selectors apply. An entry ending with '*' matches by prefix (e.g. '.ad-*' matches '.ad-banner', 'Icon/*' matches 'Icon/Home'), so naming-convention groups can be excluded without enumerating every element; a prefix entry that matches no node is reported in 'unmatched_ignores'. Entries starting with '.' or '#' distinguish selector kinds ('#card' matches only '#card', not 'card' or '.card'); entries without a marker (e.g. 'card' or a Figma node name) also match nodes named '.card' or '#card'."),
 		),
 		mcp.WithString("ignore_region",
 			mcp.Description("Semicolon-separated rectangular regions to ignore, each region formatted as 'x,y,w,h' in pixels (e.g. '10,20,100,50;200,300,80,60'). A JSON array of region strings (e.g. [\"10,20,100,50\",\"200,300,80,60\"]) is also accepted; non-string, non-array values are rejected. In 'perceptual' and 'strict' modes, x,y must be >= 0 and w,h > 0; both images are masked with white in these regions before comparison; the number of parsed regions is always reported as 'ignored_regions' (empty segments are skipped). Regions that do not intersect the image at all mask nothing and are reported in the 'out_of_bounds_regions' response field so coordinate mistakes are noticeable. Regions that intersect the image but extend beyond it are clipped (masking less than intended) and reported in 'partially_out_of_bounds_regions'. When the two images differ in size in 'perceptual' mode, the same x,y,w,h is applied in absolute pixels of each image (a note is added to 'details', and 'warnings' notes that the same region may mask different areas). In 'layout_tree' and 'layout_integrity' modes, negative x/y are allowed (viewport overflow left of origin, Figma canvas offset) while w,h must still be > 0; nodes whose bounding-box center lies inside a region are excluded (from both sides in layout_tree; Web nodes in layout_integrity) and counted in 'ignored_count'; regions that contain no node center exclude nothing and are reported in 'unmatched_ignore_regions'. In layout_tree the same region coordinates are applied to both Figma and Web (align coordinates when the Figma canvas is offset). Useful to exclude dynamic content (dates, ads, banners) that always differs."),
@@ -123,9 +125,16 @@ func newCompareDesignTool() mcp.Tool {
 		mcp.WithBoolean("count_extra_web",
 			mcp.Description("For 'layout_tree' mode: when true, Web nodes that did not match any Figma node (extra implementation elements) are counted in the match rate denominator, lowering the match rate. Default false (extra elements are always reported in the 'extra_web_count' / 'extra_web_nodes' response fields and in 'details', regardless of this flag)."),
 		),
+		mcp.WithBoolean("check_overlap",
+			mcp.Description("For 'layout_integrity' mode: when true, also report 'sibling_overlap' issues for every pair of checked nodes whose bounding boxes intersect by more than 1px in both width and height, excluding ancestor/descendant pairs resolved via 'parent'. The detail names the overlapped selector and the intersection size in px. Default false (existing results are unchanged; keep false when intentional overlaps such as dropdowns exist or exclude them with ignore_nodes). The effective value is echoed as 'check_overlap'."),
+		),
 		mcp.WithInteger("max_details",
 			mcp.Min(0),
 			mcp.Description("For 'layout_tree' and 'layout_integrity' modes: maximum number of detail lines to return (default 0 = unlimited). When greater than 0, the leading lines (summary first) are kept up to this count and a final omit line is appended ('... and N more details omitted'). In 'layout_tree', mismatched_pairs / mismatched_nodes / extra_web_nodes are also truncated to the same cap with mismatched_pairs_omitted / extra_web_nodes_omitted reporting how many were dropped (ignored_nodes is not truncated so it stays aligned with ignored_count). Useful to keep large layout comparisons from flooding the MCP client context. In 'layout_integrity', 'details' and 'issues' are truncated to the same cap with issues_omitted reporting how many issues were dropped; 'issue_count' stays the full count so pass/fail and total size remain visible."),
+		),
+		mcp.WithInteger("max_diff_cells",
+			mcp.Min(0),
+			mcp.Description("For 'perceptual' mode only: maximum number of diff_cells entries to return (default 0 = unlimited). When greater than 0, the leading cells (row-major order) are kept up to this count and diff_cells_omitted reports how many were dropped. diff_blocks, total_blocks and diff_region are not affected and still describe all differing cells."),
 		),
 		mcp.WithInteger("max_matched_details",
 			mcp.Min(0),
@@ -243,6 +252,52 @@ func emptyLayoutInputError(args map[string]any, inlineParam, pathParam string) e
 // テストで小さく上書きし、~683 MiB の実アロケーションを避けて配線を検証する (Issue #740)。
 var maxImageBase64PayloadBytes = int64(comparator.MaxImageBase64Bytes)
 
+// nonSpaceLen は len(strings.Join(strings.Fields(s), "")) をコピーせずに数える。
+func nonSpaceLen(s string) int64 {
+	var n int64
+	for i := 0; i < len(s); {
+		r, w := utf8.DecodeRuneInString(s[i:])
+		if !unicode.IsSpace(r) {
+			n += int64(w)
+		}
+		i += w
+	}
+	return n
+}
+
+// hasNonSpacePrefix は strings.HasPrefix(strings.Join(strings.Fields(s), ""), prefix) を
+// コピーせずに判定する。prefix は ASCII で空白を含まないこと。
+func hasNonSpacePrefix(s, prefix string) bool {
+	j := 0
+	for i := 0; i < len(s) && j < len(prefix); {
+		r, w := utf8.DecodeRuneInString(s[i:])
+		i += w
+		if unicode.IsSpace(r) {
+			continue
+		}
+		if w != 1 || s[i-1] != prefix[j] {
+			return false
+		}
+		j++
+	}
+	return j == len(prefix)
+}
+
+// base64PayloadLenLowerBound は resolveImageInput が空白と data URI プレフィックスを
+// 除いた後のペイロード長を、コピーせずに見積もる (Issue #1066)。
+// プレフィックス ";base64," が空白で分断されている場合は位置を特定できないため 0 を返し、
+// 空白除去後の厳密な検査に任せる。返り値が実際のペイロード長を超えることはない。
+func base64PayloadLenLowerBound(s string) int64 {
+	if !hasNonSpacePrefix(s, "data:") {
+		return nonSpaceLen(s)
+	}
+	i := strings.Index(s, ";base64,")
+	if i < 0 {
+		return 0
+	}
+	return nonSpaceLen(s[i+len(";base64,"):])
+}
+
 // resolveImageInput returns the raw bytes of a comparison image from either a
 // local file path or a base64-encoded string (exactly one must be provided).
 // For base64 input, a data URI prefix ("data:<mime>;base64,...") such as the one
@@ -262,6 +317,10 @@ func resolveImageInput(pathValue, base64Value, pathParam, base64Param string) ([
 	case pathValue != "" && base64Value != "":
 		return nil, fmt.Errorf("only one of %s and %s can be specified", pathParam, base64Param)
 	case base64Value != "":
+		// 空白除去のコピーより前に、コピーせずに数えたペイロード長で巨大入力を拒否する (Issue #1066)。
+		if n := base64PayloadLenLowerBound(base64Value); n > maxImageBase64PayloadBytes {
+			return nil, fmt.Errorf("%s is too large (%d bytes; limit %d bytes)", base64Param, n, maxImageBase64PayloadBytes)
+		}
 		// data URI 形式 ("data:<mime>;base64,<payload>") の場合はプレフィックスを除去する。
 		// スクリーンショットツール (e.g. chrome-devtools-mcp) や本ツールの diff_image が
 		// この形式で返すため、そのまま再入力 (ラウンドトリップ) できる。
@@ -508,7 +567,9 @@ var modeParamSupport = map[string]map[string]bool{
 	"ignore_nodes":          {"layout_tree": true, "layout_integrity": true},
 	"ignore_region":         {"layout_tree": true, "perceptual": true, "strict": true, "layout_integrity": true},
 	"count_extra_web":       {"layout_tree": true},
+	"check_overlap":         {"layout_integrity": true},
 	"max_details":           {"layout_tree": true, "layout_integrity": true},
+	"max_diff_cells":        {"perceptual": true},
 	"max_matched_details":   {"layout_tree": true},
 	"generate_diff":         {"perceptual": true, "strict": true},
 	"diff_on_mismatch":      {"perceptual": true, "strict": true},
@@ -974,6 +1035,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			"mode":                  "layout_tree",
 			"match_rate":            fmt.Sprintf("%.2f%%", treeResult.MatchRate),
 			"match_rate_value":      treeResult.MatchRate,
+			"judged_match_rate":     comparator.RoundMatchRateDisplay(treeResult.MatchRate),
 			"matched_nodes":         treeResult.MatchedNodes,
 			"total_nodes":           treeResult.TotalNodes,
 			"details":               treeResult.Details,
@@ -1136,11 +1198,20 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
+		maxDiffCells, err := intArg(request, "max_diff_cells", 0)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		if maxDiffCells < 0 {
+			return mcp.NewToolResultError("max_diff_cells must be >= 0 (0 = unlimited)."), nil
+		}
 
 		matchRate, diffBlocks, diffImage, outOfBounds, warnings, diffCells, diffRegion, partiallyOutOfBounds, err := comparator.CalculateLayoutSimilarityWithDiff(imgA, imgB, generateDiff, ignoreRegions)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Perceptual comparison failed: %v", err)), nil
 		}
+		// diff_cells のみ max_diff_cells 件に切り詰める（diff_blocks / diff_region は全セルのまま）。
+		diffCells, diffCellsOmitted := comparator.LimitDiffCells(diffCells, maxDiffCells)
 		status := "success"
 		if comparator.RoundMatchRateDisplay(matchRate) < minMatchRate {
 			status = "mismatch"
@@ -1175,18 +1246,19 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			warnings = append(warnings, fmt.Sprintf("min_match is %.2f%% (< 1.0%%); nearly every perceptual comparison passes regardless of the images", minMatchRate))
 		}
 		responseMap = map[string]interface{}{
-			"status":           status,
-			"mode":             "perceptual",
-			"match_rate":       fmt.Sprintf("%.2f%%", matchRate),
-			"match_rate_value": matchRate,
-			"min_match":        minMatchRate,
-			"total_blocks":     comparator.AHashBlocks,
-			"diff_blocks":      diffBlocks,
-			"image_size_a":     fmt.Sprintf("%dx%d", boundsA.Dx(), boundsA.Dy()),
-			"image_size_b":     fmt.Sprintf("%dx%d", boundsB.Dx(), boundsB.Dy()),
-			"details":          details,
-			"diff_image":       diffImage,
-			"ignored_regions":  len(ignoreRegions),
+			"status":            status,
+			"mode":              "perceptual",
+			"match_rate":        fmt.Sprintf("%.2f%%", matchRate),
+			"match_rate_value":  matchRate,
+			"judged_match_rate": comparator.RoundMatchRateDisplay(matchRate),
+			"min_match":         minMatchRate,
+			"total_blocks":      comparator.AHashBlocks,
+			"diff_blocks":       diffBlocks,
+			"image_size_a":      fmt.Sprintf("%dx%d", boundsA.Dx(), boundsA.Dy()),
+			"image_size_b":      fmt.Sprintf("%dx%d", boundsB.Dx(), boundsB.Dy()),
+			"details":           details,
+			"diff_image":        diffImage,
+			"ignored_regions":   len(ignoreRegions),
 		}
 		// ignore_region のうち画像矩形と全く交差しない領域は何もマスクされず
 		// 座標ミスの可能性が高いため、layout_tree の unmatched_ignores と同様に
@@ -1203,6 +1275,9 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		// (画像ペイロードなしで修正箇所を特定するため。Issue #186)。
 		if len(diffCells) > 0 {
 			responseMap["diff_cells"] = diffCells
+		}
+		if diffCellsOmitted > 0 {
+			responseMap["diff_cells_omitted"] = diffCellsOmitted
 		}
 		// 不一致セルの bounding box（画像 A のピクセル座標 "x,y,w,h"）。
 		// テキストだけのクライアントでも差分の場所を絞り込める (Issue #253)。
@@ -1313,6 +1388,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			"mode":                "strict",
 			"match_rate":          fmt.Sprintf("%.2f%%", matchRate),
 			"match_rate_value":    matchRate,
+			"judged_match_rate":   comparator.RoundMatchRateDisplay(matchRate),
 			"total_pixels":        totalPixels,
 			"diff_pixels":         diffPixels,
 			"image_size":          imageSize,
@@ -1449,14 +1525,23 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			return mcp.NewToolResultError("max_details must be >= 0 (0 = unlimited)."), nil
 		}
 
-		integrityResult, err := comparator.CheckLayoutIntegrity(webLayout, viewportW, viewportH, ignoreList, ignoreRegions)
+		checkOverlap, err := boolArg(request, "check_overlap", false)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+
+		integrityResult, err := comparator.CheckLayoutIntegrity(webLayout, viewportW, viewportH, ignoreList, ignoreRegions, checkOverlap)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Layout integrity mode input error: %v", err)), nil
 		}
 		// details / issues を同じ max_details で切り詰める（issue_count は総数のまま）。
 		// details は layout_tree と同じ LimitLayoutTreeDetails（Issue #629）。
 		// issues も打ち切り、省略数は issues_omitted で返す (Issue #679 / #698)。
-		integrityResult.Details = comparator.LimitLayoutTreeDetails(integrityResult.Details, maxDetails)
+		// 要約行・ゼロ幾何の説明行など issue detail より前の行は max_details に関係なく残す。
+		prefixLen := len(integrityResult.Details) - len(integrityResult.Issues)
+		limitedDetails := append([]string(nil), integrityResult.Details[:prefixLen]...)
+		limitedDetails = append(limitedDetails, comparator.LimitLayoutTreeDetails(integrityResult.Details[prefixLen:], maxDetails)...)
+		integrityResult.Details = limitedDetails
 		var issuesOmitted int
 		integrityResult.Issues, issuesOmitted = comparator.LimitLayoutIntegrityIssues(integrityResult.Issues, maxDetails)
 
@@ -1475,6 +1560,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			"issue_count":                 integrityResult.IssueCount,
 			"details":                     integrityResult.Details,
 			"ignored_count":               integrityResult.IgnoredCount,
+			"check_overlap":               checkOverlap,
 		}
 		// viewport_preset は実効ビューポートがプリセットと完全一致するときだけ
 		// エコーする (Issue #923)。viewport_width / viewport_height の上書きで

@@ -572,6 +572,71 @@ func TestLayoutTree_MismatchPartnerNotCountedAsExtra(t *testing.T) {
 	}
 }
 
+// TestLayoutTree_GreedyAssignmentIndependentOfFigmaOrder verifies Issue #1115:
+// layout_tree matching is a global greedy assignment sorted by diff (then
+// Figma index, then Web index), so the result does not depend on the Figma
+// array order. With tolerance 0.2, Web x (ratio diff 0 for B, 0.1 for A) and
+// y (0.15 for A, 0.25 for B) must both end up used: P,A,B and P,B,A both reach
+// 3/3 (100%), and all six permutations yield the same MatchedNodes.
+func TestLayoutTree_GreedyAssignmentIndependentOfFigmaOrder(t *testing.T) {
+	const tolerance = 0.2
+	const passRate = 98.0
+
+	webJSON := `[
+		{"selector":"p","x":0,"y":0,"w":100,"h":100},
+		{"selector":"x","x":0,"y":0,"w":10,"h":10,"parent":"p"},
+		{"selector":"y","x":25,"y":0,"w":10,"h":10,"parent":"p"}
+	]`
+	figmaNodes := map[string]string{
+		"P": `{"id":"P","name":"P","x":0,"y":0,"w":100,"h":100}`,
+		"A": `{"id":"A","name":"A","x":10,"y":0,"w":10,"h":10,"parent":"P"}`,
+		"B": `{"id":"B","name":"B","x":0,"y":0,"w":10,"h":10,"parent":"P"}`,
+	}
+	figmaJSONFor := func(order ...string) string {
+		parts := make([]string, len(order))
+		for i, name := range order {
+			parts[i] = figmaNodes[name]
+		}
+		return "[" + strings.Join(parts, ",") + "]"
+	}
+
+	for _, order := range [][]string{{"P", "A", "B"}, {"P", "B", "A"}} {
+		t.Run(strings.Join(order, "_"), func(t *testing.T) {
+			result, err := CompareLayoutTrees(figmaJSONFor(order...), webJSON, tolerance, tolerance, passRate, nil, false, nil)
+			if err != nil {
+				t.Fatalf("CompareLayoutTrees failed: %v", err)
+			}
+			if result.MatchedNodes != 3 || result.TotalNodes != 3 {
+				t.Errorf("Expected 3/3 matched nodes for order %v, got matched=%d total=%d (details=%v)", order, result.MatchedNodes, result.TotalNodes, result.Details)
+			}
+			if result.MatchRate != 100.0 {
+				t.Errorf("Expected match_rate 100 for order %v, got %.2f", order, result.MatchRate)
+			}
+			if result.Status != "success" {
+				t.Errorf("Expected status 'success' for order %v, got '%s'", order, result.Status)
+			}
+		})
+	}
+
+	perms := [][]string{
+		{"P", "A", "B"},
+		{"P", "B", "A"},
+		{"A", "P", "B"},
+		{"A", "B", "P"},
+		{"B", "P", "A"},
+		{"B", "A", "P"},
+	}
+	for _, order := range perms {
+		result, err := CompareLayoutTrees(figmaJSONFor(order...), webJSON, tolerance, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed for order %v: %v", order, err)
+		}
+		if result.MatchedNodes != 3 {
+			t.Errorf("Expected MatchedNodes=3 for order %v, got %d (details=%v)", order, result.MatchedNodes, result.Details)
+		}
+	}
+}
+
 // TestLayoutTree_DetailsOrderPutsFailuresFirst verifies that after the
 // summary line, mismatch and extra-Web rows come before matched pairs so
 // failures are not buried behind hundreds of "Matched: …" lines.
@@ -883,6 +948,148 @@ func TestLayoutTree_IgnoreNodesWildcard(t *testing.T) {
 		}
 		if len(result.UnmatchedIgnores) != 1 || result.UnmatchedIgnores[0] != "ad-*-1" {
 			t.Errorf("Expected unmatched_ignores=[ad-*-1], got %v", result.UnmatchedIgnores)
+		}
+	})
+
+	t.Run("dot_star_does_not_match_all", func(t *testing.T) {
+		// '.*' cleans to an empty prefix; only the raw prefix '.' applies, so
+		// just the two '.ad-banner-*' Web selectors are excluded (Issue #1110).
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{".*"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.IgnoredCount != 2 {
+			t.Errorf("Expected IgnoredCount=2 (web .ad-banner-* only), got %d", result.IgnoredCount)
+		}
+		want := []string{"web:.ad-banner-1", "web:.ad-banner-2"}
+		if !stringSlicesEqual(result.IgnoredNodes, want) {
+			t.Errorf("Expected IgnoredNodes=%v, got %v", want, result.IgnoredNodes)
+		}
+		if result.Status == "skipped" {
+			t.Errorf("Expected status other than 'skipped' for '.*', got '%s'", result.Status)
+		}
+		if len(result.UnmatchedIgnores) != 0 {
+			t.Errorf("Expected no unmatched_ignores for '.*', got %v", result.UnmatchedIgnores)
+		}
+	})
+
+	t.Run("hash_star_does_not_match_all", func(t *testing.T) {
+		// '#*' only matches the raw prefix '#': the Web '#header' alone.
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"#*"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.IgnoredCount != 1 {
+			t.Errorf("Expected IgnoredCount=1 (web #header only), got %d", result.IgnoredCount)
+		}
+		if result.Status == "skipped" {
+			t.Errorf("Expected status other than 'skipped' for '#*', got '%s'", result.Status)
+		}
+		if len(result.UnmatchedIgnores) != 0 {
+			t.Errorf("Expected no unmatched_ignores for '#*', got %v", result.UnmatchedIgnores)
+		}
+	})
+
+	t.Run("symbol_star_without_match_reported", func(t *testing.T) {
+		// With no value starting with '#', '#*' excludes nothing and is
+		// reported in unmatched_ignores instead of always counting as matched.
+		webNoHash := `[
+			{"selector":"header","x":0,"y":0,"w":1000,"h":100},
+			{"selector":".ad-banner-1","x":400,"y":400,"w":200,"h":80},
+			{"selector":".ad-banner-2","x":400,"y":500,"w":200,"h":80}
+		]`
+		result, err := CompareLayoutTrees(figmaJSON, webNoHash, tolerance, tolerance, passRate, []string{"#*"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.IgnoredCount != 0 {
+			t.Errorf("Expected IgnoredCount=0 for '#*' without '#' nodes, got %d", result.IgnoredCount)
+		}
+		if len(result.UnmatchedIgnores) != 1 || result.UnmatchedIgnores[0] != "#*" {
+			t.Errorf("Expected unmatched_ignores=[#*], got %v", result.UnmatchedIgnores)
+		}
+	})
+
+	t.Run("bare_star_matches_all", func(t *testing.T) {
+		// '*' alone keeps its match-all meaning.
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"*"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.IgnoredCount != 6 {
+			t.Errorf("Expected IgnoredCount=6 for '*', got %d", result.IgnoredCount)
+		}
+		if result.Status != "skipped" {
+			t.Errorf("Expected status 'skipped' for '*', got '%s'", result.Status)
+		}
+	})
+}
+
+// TestLayoutTree_IgnoreNodesSymbolExact verifies that exact ignore_nodes
+// entries with a '.' / '#' marker match only that raw selector (Issue #1127):
+//
+//  1. hash_does_not_match_class   – '#card' excludes '#card' but not '.card'.
+//  2. class_does_not_match_hash   – '.card' excludes '.card' but not '#card'.
+//  3. bare_matches_both           – 'card' still matches both through the
+//     cleaned node values.
+//  4. marker_mismatch_unmatched   – '#missing' is reported in unmatched_ignores
+//     when only '.missing' exists.
+func TestLayoutTree_IgnoreNodesSymbolExact(t *testing.T) {
+	const tolerance = 0.15
+	const passRate = 98.0
+
+	figmaJSON := `[{"id":"1","name":"header","x":0,"y":0,"w":1000,"h":100}]`
+	webJSON := `[
+		{"selector":"#card","x":0,"y":0,"w":100,"h":100},
+		{"selector":".card","x":200,"y":0,"w":600,"h":100}
+	]`
+
+	t.Run("hash_does_not_match_class", func(t *testing.T) {
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"#card"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.IgnoredCount != 1 {
+			t.Errorf("Expected IgnoredCount=1 (web #card only), got %d", result.IgnoredCount)
+		}
+		for _, n := range result.IgnoredNodes {
+			if n == "web:.card" {
+				t.Errorf("Expected web:.card not to be ignored by '#card', got IgnoredNodes=%v", result.IgnoredNodes)
+			}
+		}
+		if len(result.UnmatchedIgnores) != 0 {
+			t.Errorf("Expected no unmatched_ignores for '#card', got %v", result.UnmatchedIgnores)
+		}
+	})
+
+	t.Run("class_does_not_match_hash", func(t *testing.T) {
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{".card"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if want := []string{"web:.card"}; !stringSlicesEqual(result.IgnoredNodes, want) {
+			t.Errorf("Expected IgnoredNodes=%v, got %v", want, result.IgnoredNodes)
+		}
+	})
+
+	t.Run("bare_matches_both", func(t *testing.T) {
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"card"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.IgnoredCount != 2 {
+			t.Errorf("Expected IgnoredCount=2 (web #card and .card), got %d", result.IgnoredCount)
+		}
+	})
+
+	t.Run("marker_mismatch_unmatched", func(t *testing.T) {
+		webMissing := `[{"selector":".missing","x":0,"y":0,"w":100,"h":100}]`
+		result, err := CompareLayoutTrees(figmaJSON, webMissing, tolerance, tolerance, passRate, []string{"#missing"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if len(result.UnmatchedIgnores) != 1 || result.UnmatchedIgnores[0] != "#missing" {
+			t.Errorf("Expected unmatched_ignores=[#missing], got %v", result.UnmatchedIgnores)
 		}
 	})
 }
@@ -1361,6 +1568,25 @@ func TestLayoutTree_RequiredFieldsValidation(t *testing.T) {
 			wantSub:   []string{"Web layout node at index 0 is missing required field 'selector' (found 'id'; rename it to 'selector')"},
 		},
 		{
+			name:      "figma_null_x",
+			figmaJSON: `[{"id":"1","name":"a","x":null,"y":0,"w":10,"h":10}]`,
+			webJSON:   validWeb,
+			wantSub:   []string{"Figma layout node at index 0 has non-numeric value for 'x' (got null); geometry keys must be JSON numbers"},
+		},
+		{
+			name:      "web_null_w",
+			figmaJSON: validFigma,
+			webJSON:   `[{"selector":".a","x":0,"y":0,"w":null,"h":null}]`,
+			wantSub:   []string{"Web layout node at index 0 has non-numeric value for 'w' (got null); geometry keys must be JSON numbers"},
+		},
+		{
+			name:      "web_string_w",
+			figmaJSON: validFigma,
+			webJSON:   `[{"selector":".a","x":0,"y":0,"w":"10","h":10}]`,
+			wantSub:   []string{"web_layout field 'w' has the wrong JSON type (got string)"},
+			notSub:    []string{"cannot unmarshal"},
+		},
+		{
 			name:      "figma_empty_id",
 			figmaJSON: `[{"id":"","name":"Card","x":0,"y":0,"w":100,"h":50}]`,
 			webJSON:   validWeb,
@@ -1525,6 +1751,14 @@ func TestLayoutTree_DuplicateIdentifiers(t *testing.T) {
 		if len(unique.DuplicateSelectors) != 0 || len(dup.DuplicateIDs) != 0 {
 			t.Errorf("Expected empty duplicate_selectors/duplicate_ids (unique=%v dupIDs=%v)", unique.DuplicateSelectors, dup.DuplicateIDs)
 		}
+		// Issue #1079: 要約行に重複件数と先勝ち解決を注記し、重複が無ければ付けない。
+		const note = "1 selector(s) appear more than once; parent resolution uses the first occurrence."
+		if len(dup.Details) == 0 || !strings.HasSuffix(dup.Details[0], " "+note) {
+			t.Errorf("Expected summary to end with %q, got %v", note, dup.Details)
+		}
+		if len(unique.Details) == 0 || strings.Contains(unique.Details[0], "appear more than once") {
+			t.Errorf("Expected no duplicate note for unique selectors, got %v", unique.Details)
+		}
 		if dup.MatchRate != unique.MatchRate {
 			t.Errorf("Expected match_rate unchanged by duplicate warning (dup=%.2f unique=%.2f)", dup.MatchRate, unique.MatchRate)
 		}
@@ -1579,6 +1813,9 @@ func TestLayoutTree_DuplicateIdentifiers(t *testing.T) {
 			result.DuplicateWebSelectors[0] != ".card" ||
 			result.DuplicateWebSelectors[1] != ".row" {
 			t.Errorf("Expected duplicate_web_selectors=[.card .row], got %v", result.DuplicateWebSelectors)
+		}
+		if !strings.Contains(result.Details[0], " 2 selector(s) appear more than once; parent resolution uses the first occurrence.") {
+			t.Errorf("Expected summary to count 2 duplicate selectors, got %q", result.Details[0])
 		}
 	})
 
@@ -2327,6 +2564,10 @@ func TestRoundMatchRateDisplay(t *testing.T) {
 	}
 	if got := RoundMatchRateDisplay(98.046875); got != 98.05 {
 		t.Errorf("RoundMatchRateDisplay(98.046875)=%v, want 98.05", got)
+	}
+	// Issue #1086 の例: 64x64 で 1px 差 (99.9755859375%) は 99.98 に丸まる
+	if got := RoundMatchRateDisplay(99.9755859375); got != 99.98 {
+		t.Errorf("RoundMatchRateDisplay(99.9755859375)=%v, want 99.98", got)
 	}
 }
 

@@ -46,7 +46,9 @@ var mcpParamToCLIFlag = map[string]string{
 	"viewport_height":       "--viewport-height",
 	"ignore_nodes":          "--ignore-nodes",
 	"count_extra_web":       "--count-extra-web",
+	"check_overlap":         "--check-overlap",
 	"max_details":           "--max-details",
+	"max_diff_cells":        "--max-diff-cells",
 	"max_matched_details":   "--max-matched-details",
 	"diff_on_mismatch":      "--diff-on-mismatch",
 	"diff_image_content":    "--diff-image-content",
@@ -394,7 +396,8 @@ func writeUsage(fs *flag.FlagSet, w io.Writer) {
 	fmt.Fprintf(w, "Usage: design-compare --mode <layout_tree|perceptual|strict|layout_integrity> [options]\n")
 	fmt.Fprintf(w, "       design-compare --version  (print version and exit)\n")
 	fmt.Fprintf(w, "       design-compare          (no args: start stdio MCP server)\n")
-	fmt.Fprintf(w, "Positional arguments are not accepted; specify images with --image-a / --image-b.\n\n")
+	fmt.Fprintf(w, "Positional arguments are not accepted; specify images with --image-a / --image-b.\n")
+	fmt.Fprintf(w, "Exit codes: 0 = success, 2 = mismatch, 1 = error\n\n")
 	prev := fs.Output()
 	fs.SetOutput(w)
 	fs.PrintDefaults()
@@ -438,13 +441,15 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	maxDiff := fs.Int("max-diff-pixels", 0, "Maximum differing pixels for strict (maps to max_diff_pixels)")
 	includeAA := fs.Bool("include-aa", false, "Count anti-aliased pixels as diffs in strict mode (maps to include_aa)")
 	ignoreRegion := fs.String("ignore-region", "", "Semicolon-separated x,y,w,h regions to ignore")
-	generateDiff := fs.Bool("generate-diff", true, "Whether to generate a diff image (default true)")
+	generateDiff := fs.Bool("generate-diff", true, "Whether to generate a diff image")
 	viewportPreset := fs.String("viewport-preset", "", "Viewport preset for layout_integrity: ipad_portrait or ipad_landscape (maps to viewport_preset)")
 	viewportWidth := fs.Float64("viewport-width", 0, "CSS viewport width for layout_integrity (maps to viewport_width)")
 	viewportHeight := fs.Float64("viewport-height", 0, "CSS viewport height for layout_integrity (maps to viewport_height)")
 	ignoreNodes := fs.String("ignore-nodes", "", "Comma-separated node ids/names/selectors to exclude, or a JSON array of strings (maps to ignore_nodes)")
 	countExtraWeb := fs.Bool("count-extra-web", false, "Count unmatched Web nodes in layout_tree match rate (maps to count_extra_web)")
+	checkOverlap := fs.Bool("check-overlap", false, "Report sibling_overlap issues in layout_integrity (maps to check_overlap)")
 	maxDetails := fs.Int("max-details", 0, "Max details lines for layout_tree and layout_integrity; 0 = unlimited (maps to max_details)")
+	maxDiffCells := fs.Int("max-diff-cells", 0, "Max diff_cells entries for perceptual; 0 = unlimited (maps to max_diff_cells)")
 	maxMatchedDetails := fs.Int("max-matched-details", 0, "Max 'Matched:' lines in layout_tree details; omitted = default 20, explicit 0 = unlimited (maps to max_matched_details)")
 	diffOnMismatch := fs.Bool("diff-on-mismatch", false, "Only generate diff image on mismatch in perceptual/strict (maps to diff_on_mismatch)")
 	// MCP と同じ引数名を受け付けるための対称性フラグ。CLI の出力は JSON テキスト
@@ -533,8 +538,12 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 			toolArgs["ignore_nodes"] = val
 		case "count-extra-web":
 			toolArgs["count_extra_web"] = *countExtraWeb
+		case "check-overlap":
+			toolArgs["check_overlap"] = *checkOverlap
 		case "max-details":
 			toolArgs["max_details"] = *maxDetails
+		case "max-diff-cells":
+			toolArgs["max_diff_cells"] = *maxDiffCells
 		case "max-matched-details":
 			toolArgs["max_matched_details"] = *maxMatchedDetails
 		case "diff-on-mismatch":

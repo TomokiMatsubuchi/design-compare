@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"sort"
 	"strings"
 )
 
@@ -385,32 +386,28 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 	// 使用済みWebノードを追跡し、1対1対応を保証する（重複マッチによる一致率水増しを防ぐ）
 	usedWeb := make(map[int]bool)
 	// tolerance 超過で報告した相手 Web ノード。一致時の usedWeb とは別に持ち、
-	// 不一致相手を extra に二重計上しない（Issue #642）。一致時だけ used にする既存
-	// の貪欲再マッチ（後続 Figma が同じ Web を拾う）は維持する。
+	// 不一致相手を extra に二重計上しない（Issue #642）。
 	mismatchPartnerWeb := make(map[int]bool)
 
-	// 各Figmaノードと、Webの対応する要素を探して比較
-	// 簡単のため、Figmaの各要素と、Web側で最も「幾何学的位置（相対位置）が近いもの」を対応付ける
-	for _, fn := range fNodes {
-		totalCompared++
+	// Figma 配列順に依存しない大域貪欲マッチング（Issue #1115）。
+	// 全 (Figma, Web) ペアの幾何差分を先に計算し、(diff 昇順, fi 昇順, wi 昇順) で
+	// 並べて先頭から走査する。fi も wi も未割当のペアだけを確定するため、
+	// 割当結果は Figma 配列の並び順に依存しない。tolerance 超過のペアも確定し、
+	// no_unused_web_elements は Web 総数が Figma より少ない場合のみ残る。
+	type matchCandidate struct {
+		fi, wi                     int
+		diff                       float64
+		dx, dy, dw, dh             float64
+		cmpXF, cmpYF, cmpWF, cmpHF float64
+		cmpXW, cmpYW, cmpWW, cmpHW float64
+		abs                        bool
+	}
+	var candidates []matchCandidate
+	for fi, fn := range fNodes {
 		// 親要素に対する相対サイズと相対座標を計算
 		parentF := getFigmaParent(fn, figmaByID)
 		relX_f, relY_f, relW_f, relH_f, figmaAbs := getFigmaRelativeCoords(fn, parentF)
-
-		var bestMatchSelector string
-		var bestMatchIdx int = -1
-		var minDiff float64 = math.MaxFloat64
-		var bestDiffX, bestDiffY, bestDiffW, bestDiffH float64
-		var bestCmpXF, bestCmpYF, bestCmpWF, bestCmpHF float64
-		var bestCmpXW, bestCmpYW, bestCmpWW, bestCmpHW float64
-		var bestAbs bool
-
 		for wi, wn := range wNodes {
-			// 使用済みのWebノードは候補から除外（1対1対応の保証）
-			if usedWeb[wi] {
-				continue
-			}
-
 			parentW := getWebParent(wn, webBySelector)
 			relX_w, relY_w, relW_w, relH_w, webAbs := getWebRelativeCoords(wn, parentW)
 
@@ -433,16 +430,62 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 			diffH := cmpH_f - cmpH_w
 			diff := math.Sqrt(diffX*diffX + diffY*diffY + diffW*diffW + diffH*diffH)
 
-			if diff < minDiff {
-				minDiff = diff
-				bestDiffX, bestDiffY, bestDiffW, bestDiffH = diffX, diffY, diffW, diffH
-				bestCmpXF, bestCmpYF, bestCmpWF, bestCmpHF = cmpX_f, cmpY_f, cmpW_f, cmpH_f
-				bestCmpXW, bestCmpYW, bestCmpWW, bestCmpHW = cmpX_w, cmpY_w, cmpW_w, cmpH_w
-				bestMatchSelector = wn.Selector
-				bestMatchIdx = wi
+			candidates = append(candidates, matchCandidate{
+				fi: fi, wi: wi, diff: diff,
+				dx: diffX, dy: diffY, dw: diffW, dh: diffH,
+				cmpXF: cmpX_f, cmpYF: cmpY_f, cmpWF: cmpW_f, cmpHF: cmpH_f,
+				cmpXW: cmpX_w, cmpYW: cmpY_w, cmpWW: cmpW_w, cmpHW: cmpH_w,
 				// 片側でも絶対座標なら実効比較は生ピクセル空間（tolerance は px に対して適用）。
-				bestAbs = figmaAbs || webAbs
-			}
+				abs: figmaAbs || webAbs,
+			})
+		}
+	}
+	sort.Slice(candidates, func(i, j int) bool {
+		if candidates[i].diff != candidates[j].diff {
+			return candidates[i].diff < candidates[j].diff
+		}
+		if candidates[i].fi != candidates[j].fi {
+			return candidates[i].fi < candidates[j].fi
+		}
+		return candidates[i].wi < candidates[j].wi
+	})
+	assignedIdx := make([]int, len(fNodes))
+	for i := range assignedIdx {
+		assignedIdx[i] = -1
+	}
+	assignedWeb := make([]bool, len(wNodes))
+	for k := range candidates {
+		c := candidates[k]
+		if assignedIdx[c.fi] >= 0 || assignedWeb[c.wi] {
+			continue
+		}
+		assignedIdx[c.fi] = k
+		assignedWeb[c.wi] = true
+	}
+
+	// 各Figmaノードと、大域貪欲で確定した対応 Web 要素を比較する。
+	// ループは Figma 配列順のままだが、割当は candidates 側で決まっているため
+	// 結果は配列順に依存しない。
+	for fi, fn := range fNodes {
+		totalCompared++
+
+		var bestMatchSelector string
+		var bestMatchIdx int = -1
+		var minDiff float64 = math.MaxFloat64
+		var bestDiffX, bestDiffY, bestDiffW, bestDiffH float64
+		var bestCmpXF, bestCmpYF, bestCmpWF, bestCmpHF float64
+		var bestCmpXW, bestCmpYW, bestCmpWW, bestCmpHW float64
+		var bestAbs bool
+
+		if k := assignedIdx[fi]; k >= 0 {
+			c := candidates[k]
+			minDiff = c.diff
+			bestDiffX, bestDiffY, bestDiffW, bestDiffH = c.dx, c.dy, c.dw, c.dh
+			bestCmpXF, bestCmpYF, bestCmpWF, bestCmpHF = c.cmpXF, c.cmpYF, c.cmpWF, c.cmpHF
+			bestCmpXW, bestCmpYW, bestCmpWW, bestCmpHW = c.cmpXW, c.cmpYW, c.cmpWW, c.cmpHW
+			bestMatchSelector = wNodes[c.wi].Selector
+			bestMatchIdx = c.wi
+			bestAbs = c.abs
 		}
 
 		if bestMatchIdx >= 0 && bestAbs {
@@ -563,6 +606,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 
 	// 構造化ディテール作成（合格ラインも併記し、details だけで合否理由が読めるようにする）
 	summaryDetail := fmt.Sprintf("Matched %d out of %d layout nodes (required pass rate: %.2f%%).", matchedCount, totalCompared, passRate)
+	summaryDetail += duplicateWebSelectorsSummaryNote(duplicateWebSelectors)
 
 	details := []string{summaryDetail}
 	canvasOffsetWarning := canvasOffsetWarningMsg(absoluteDiffs)
@@ -693,6 +737,9 @@ func parseFigmaLayoutNodes(figmaJSON string) ([]FigmaNode, error) {
 		if err := validateRequiredLayoutKeys(raw, "Figma", i, requiredFigmaLayoutKeys); err != nil {
 			return nil, err
 		}
+		if err := validateNumericLayoutKeys(raw, "Figma", i); err != nil {
+			return nil, err
+		}
 		if nodes[i].ID == "" {
 			return nil, fmt.Errorf("Figma layout node at index %d has empty required field 'id'", i)
 		}
@@ -722,6 +769,9 @@ func parseWebLayoutNodes(webJSON string) ([]WebNode, error) {
 			return nil, fmt.Errorf("failed to parse Web layout JSON at element %d: %w", i, rewriteLayoutShapeError("web_layout", i, err))
 		}
 		if err := validateRequiredLayoutKeys(raw, "Web", i, requiredWebLayoutKeys); err != nil {
+			return nil, err
+		}
+		if err := validateNumericLayoutKeys(raw, "Web", i); err != nil {
 			return nil, err
 		}
 		if nodes[i].Selector == "" {
@@ -756,6 +806,24 @@ func validateRequiredLayoutKeys(raw json.RawMessage, side string, index int, key
 				}
 			}
 			return fmt.Errorf("%s layout node at index %d is missing required field '%s'", side, index, key)
+		}
+	}
+	return nil
+}
+
+// numericLayoutKeys は JSON number 必須の座標キー。json.Unmarshal は null を
+// エラーにせず 0 のままにするため、キー存在確認の後に null を別途拒否する。
+// 文字列・真偽値・配列は Unmarshal 側（rewriteLayoutShapeError）で弾かれる。
+var numericLayoutKeys = []string{"x", "y", "w", "h"}
+
+func validateNumericLayoutKeys(raw json.RawMessage, side string, index int) error {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return fmt.Errorf("%s layout node at index %d is not a JSON object: %w", side, index, err)
+	}
+	for _, key := range numericLayoutKeys {
+		if isJSONNull(obj[key]) {
+			return fmt.Errorf("%s layout node at index %d has non-numeric value for '%s' (got null); geometry keys must be JSON numbers", side, index, key)
 		}
 	}
 	return nil
@@ -1028,6 +1096,15 @@ func collectDuplicateWebSelectors(nodes []WebNode) []string {
 	return duplicateValues(selectors)
 }
 
+// duplicateWebSelectorsSummaryNote は details 要約行に連結する重複 selector の注記。
+// 重複が無ければ空文字（要約行は従来どおり）。layout_tree / layout_integrity 共通。
+func duplicateWebSelectorsSummaryNote(dups []string) string {
+	if len(dups) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" %d selector(s) appear more than once; parent resolution uses the first occurrence.", len(dups))
+}
+
 // duplicateValues は入力のうち 2 回以上現れた値を初出順に 1 回ずつ返す。
 func duplicateValues(values []string) []string {
 	seen := make(map[string]bool, len(values))
@@ -1163,7 +1240,10 @@ type ignoreMatcher struct {
 }
 
 // newIgnoreMatcher は ignoreList から判定器を組み立てる。
-// 末尾 '*' はプレフィックス一致（raw + clean）、それ以外は完全一致（raw + clean）。
+// 末尾 '*' はプレフィックス一致（raw + 空でない clean）、それ以外は完全一致（raw のみ）。
+// '.' / '#' 付きエントリは接頭辞を落とした形を登録しないため、'#card' は '.card' / 'card' に一致しない (Issue #1127)。
+// マーカーなしエントリは matches がノード値の clean 形も引くため、ノード側の '.x' / '#x' にも一致する。
+// '.*' / '#*' は clean 側が空になるため raw 側だけで判定する（'*' 単独は raw が空で全ノード一致のまま）。
 func newIgnoreMatcher(ignoreList []string) *ignoreMatcher {
 	m := &ignoreMatcher{
 		exact: make(map[string]bool),
@@ -1172,11 +1252,13 @@ func newIgnoreMatcher(ignoreList []string) *ignoreMatcher {
 	for _, item := range ignoreList {
 		if strings.HasSuffix(item, "*") {
 			prefix := strings.TrimSuffix(item, "*")
-			m.prefixes = append(m.prefixes, prefix, cleanNodeName(prefix))
+			m.prefixes = append(m.prefixes, prefix)
+			if cp := cleanNodeName(prefix); cp != "" {
+				m.prefixes = append(m.prefixes, cp)
+			}
 			continue
 		}
 		m.exact[item] = true
-		m.exact[cleanNodeName(item)] = true
 	}
 	return m
 }
@@ -1188,6 +1270,7 @@ func (m *ignoreMatcher) matches(value string) bool {
 }
 
 // unmatched はどのノードにも一致しなかった ignore エントリを指定順で返す。
+// nodeValues はノード値の raw と clean を含み、完全一致エントリは raw のまま引く。
 // 末尾 '*' のプレフィックスエントリは、プレフィックスに一致するノードが
 // 1つも無い場合のみ報告する。
 func (m *ignoreMatcher) unmatched(nodeValues map[string]bool) []string {
@@ -1199,7 +1282,7 @@ func (m *ignoreMatcher) unmatched(nodeValues map[string]bool) []string {
 			}
 			continue
 		}
-		if !nodeValues[item] && !nodeValues[cleanNodeName(item)] {
+		if !nodeValues[item] {
 			out = append(out, item)
 		}
 	}
@@ -1221,13 +1304,13 @@ func isIgnored(v string, m map[string]bool, prefixes []string) bool {
 }
 
 // anyNodeValueHasPrefix はノード識別値の集合の中に、prefix（またはその
-// cleanNodeName 適用後の値）をプレフィックスとして持つ値が1つでも存在するかを
+// cleanNodeName 適用後の値。空でない場合のみ）をプレフィックスとして持つ値が1つでも存在するかを
 // 判定する。末尾 '*' の ignore エントリがどのノードにも一致しなかったかの
 // 判定（unmatched_ignores）に使う。
 func anyNodeValueHasPrefix(nodeValues map[string]bool, prefix string) bool {
 	cleanPrefix := cleanNodeName(prefix)
 	for v := range nodeValues {
-		if strings.HasPrefix(v, prefix) || strings.HasPrefix(v, cleanPrefix) {
+		if strings.HasPrefix(v, prefix) || (cleanPrefix != "" && strings.HasPrefix(v, cleanPrefix)) {
 			return true
 		}
 	}

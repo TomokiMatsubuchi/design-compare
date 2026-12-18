@@ -262,8 +262,8 @@ func TestRunPixelMatch_UnsupportedFormatHint(t *testing.T) {
 		imgA, imgB  []byte
 		wantKeyword string
 	}{
-		{"svg_as_design_image", svgBytes, pngBytes, "failed to decode design image"},
-		{"svg_as_web_screenshot", pngBytes, svgBytes, "failed to decode web screenshot"},
+		{"svg_as_design_image", svgBytes, pngBytes, "failed to decode image A"},
+		{"svg_as_web_screenshot", pngBytes, svgBytes, "failed to decode image B"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// RunPixelMatch は10戻り値 (matchRate, totalPixels, diffPixels, diffImage,
@@ -298,7 +298,7 @@ func TestRunPixelMatch_CorruptImageOmitsFormatHint(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected decode error for truncated PNG bytes, got nil")
 	}
-	if !strings.Contains(err.Error(), "failed to decode design image") {
+	if !strings.Contains(err.Error(), "failed to decode image A") {
 		t.Errorf("expected decode error prefix, got %q", err.Error())
 	}
 	if strings.Contains(err.Error(), UnsupportedImageFormatHint) {
@@ -1084,7 +1084,7 @@ func TestRunPixelMatch_DecodeErrorListsSupportedFormats(t *testing.T) {
 		if err == nil {
 			t.Fatal("Expected decode error for empty design image bytes, got nil")
 		}
-		if !strings.Contains(err.Error(), "failed to decode design image") {
+		if !strings.Contains(err.Error(), "failed to decode image A") {
 			t.Errorf("Expected design-image decode prefix, got %q", err.Error())
 		}
 		if !strings.Contains(err.Error(), supportedImageFormatsHint) {
@@ -1097,7 +1097,7 @@ func TestRunPixelMatch_DecodeErrorListsSupportedFormats(t *testing.T) {
 		if err == nil {
 			t.Fatal("Expected decode error for text web screenshot bytes, got nil")
 		}
-		if !strings.Contains(err.Error(), "failed to decode web screenshot") {
+		if !strings.Contains(err.Error(), "failed to decode image B") {
 			t.Errorf("Expected web-screenshot decode prefix, got %q", err.Error())
 		}
 		if !strings.Contains(err.Error(), supportedImageFormatsHint) {
@@ -1400,4 +1400,51 @@ func TestMaxImageBase64Bytes(t *testing.T) {
 	if MaxImageBase64Bytes <= MaxInputFileBytes {
 		t.Errorf("MaxImageBase64Bytes (%d) must exceed MaxInputFileBytes (%d)", MaxImageBase64Bytes, MaxInputFileBytes)
 	}
+}
+
+func TestLimitDiffCells(t *testing.T) {
+	cells := []DiffCell{{GridX: 0, GridY: 0}, {GridX: 1, GridY: 0}, {GridX: 2, GridY: 0}, {GridX: 0, GridY: 1}}
+
+	t.Run("max_2_truncates_keeping_leading_cells", func(t *testing.T) {
+		got, omitted := LimitDiffCells(cells, 2)
+		if omitted != 2 {
+			t.Fatalf("omitted=%d, want 2", omitted)
+		}
+		if !reflect.DeepEqual(got, cells[:2]) {
+			t.Errorf("got %#v, want %#v", got, cells[:2])
+		}
+	})
+
+	t.Run("zero_keeps_all", func(t *testing.T) {
+		got, omitted := LimitDiffCells(cells, 0)
+		if omitted != 0 {
+			t.Fatalf("omitted=%d, want 0", omitted)
+		}
+		if !reflect.DeepEqual(got, cells) {
+			t.Errorf("got %#v, want %#v", got, cells)
+		}
+	})
+
+	t.Run("cap_at_or_above_len_keeps_all", func(t *testing.T) {
+		for _, c := range []int{len(cells), len(cells) + 1} {
+			got, omitted := LimitDiffCells(cells, c)
+			if omitted != 0 {
+				t.Fatalf("cap=%d omitted=%d, want 0", c, omitted)
+			}
+			if !reflect.DeepEqual(got, cells) {
+				t.Errorf("cap=%d got %#v, want %#v", c, got, cells)
+			}
+		}
+	})
+
+	t.Run("nil_or_empty_unchanged", func(t *testing.T) {
+		got, omitted := LimitDiffCells(nil, 2)
+		if got != nil || omitted != 0 {
+			t.Errorf("nil input: got %#v omitted=%d", got, omitted)
+		}
+		got, omitted = LimitDiffCells([]DiffCell{}, 2)
+		if len(got) != 0 || omitted != 0 {
+			t.Errorf("empty input: got %#v omitted=%d", got, omitted)
+		}
+	})
 }

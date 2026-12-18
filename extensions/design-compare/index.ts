@@ -148,7 +148,7 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
       ignore_nodes: Type.Optional(
         Type.Union([Type.String(), Type.Array(Type.String())], {
           description:
-            "Comma-separated list of Figma Node IDs, Figma Node Names, or Web Selectors to ignore (for 'layout_tree' and 'layout_integrity' modes). A JSON array of strings (e.g. [\"#ad-banner\",\".cookie\"]) is also accepted and joined the same way; non-string, non-array values are rejected. In 'layout_integrity' only Web selectors apply. An entry ending with '*' matches by prefix (e.g. '.ad-*' matches '.ad-banner', 'Icon/*' matches 'Icon/Home'), so naming-convention groups can be excluded without enumerating every element; a prefix entry that matches no node is reported in 'unmatched_ignores'.",
+            "Comma-separated list of Figma Node IDs, Figma Node Names, or Web Selectors to ignore (for 'layout_tree' and 'layout_integrity' modes). A JSON array of strings (e.g. [\"#ad-banner\",\".cookie\"]) is also accepted and joined the same way; non-string, non-array values are rejected. In 'layout_integrity' only Web selectors apply. An entry ending with '*' matches by prefix (e.g. '.ad-*' matches '.ad-banner', 'Icon/*' matches 'Icon/Home'), so naming-convention groups can be excluded without enumerating every element; a prefix entry that matches no node is reported in 'unmatched_ignores'. Entries starting with '.' or '#' distinguish selector kinds ('#card' matches only '#card', not 'card' or '.card'); entries without a marker (e.g. 'card' or a Figma node name) also match nodes named '.card' or '#card'.",
         }),
       ),
       ignore_region: Type.Optional(
@@ -162,10 +162,22 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
           description: "Whether unmatched extra Web nodes lower the layout_tree match rate; default false",
         }),
       ),
+      check_overlap: Type.Optional(
+        Type.Boolean({
+          description:
+            "For 'layout_integrity' mode only: report 'sibling_overlap' issues for each pair of checked Web nodes that are not ancestor/descendant (resolved via 'parent') and whose boxes intersect by more than 1px in both width and height; default false",
+        }),
+      ),
       max_details: Type.Optional(
         Type.Integer({
           description:
             "For 'layout_tree' and 'layout_integrity' modes: maximum number of detail lines to return (default 0 = unlimited). When greater than 0, the leading lines (summary first) are kept up to this count and a final omit line is appended ('... and N more details omitted'). In 'layout_tree', mismatched_pairs / mismatched_nodes / extra_web_nodes are also truncated to the same cap with mismatched_pairs_omitted / extra_web_nodes_omitted reporting how many were dropped (ignored_nodes is not truncated so it stays aligned with ignored_count). Useful to keep large layout comparisons from flooding the MCP client context. In 'layout_integrity', 'details' and 'issues' are truncated to the same cap with issues_omitted reporting how many issues were dropped; 'issue_count' stays the full count so pass/fail and total size remain visible.",
+        }),
+      ),
+      max_diff_cells: Type.Optional(
+        Type.Integer({
+          description:
+            "For 'perceptual' mode only: maximum number of diff_cells entries to return (default 0 = unlimited). When greater than 0, the leading cells (row-major order) are kept up to this count and diff_cells_omitted reports how many were dropped. diff_blocks, total_blocks and diff_region are not affected and still describe all differing cells.",
         }),
       ),
       max_matched_details: Type.Optional(
