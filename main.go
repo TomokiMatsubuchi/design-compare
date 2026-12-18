@@ -1616,6 +1616,10 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		if integrityResult.ParentOverflowSkippedZeroGeom > 0 {
 			responseMap["parent_overflow_skipped_zero_geom"] = integrityResult.ParentOverflowSkippedZeroGeom
 		}
+		// 親 selector が重複していて parent_overflow をスキップした子の件数。非空時のみ返す。
+		if integrityResult.ParentOverflowSkippedAmbiguousParent > 0 {
+			responseMap["parent_overflow_skipped_ambiguous_parent"] = integrityResult.ParentOverflowSkippedAmbiguousParent
+		}
 		// 親の w/h が 0 以下で parent_overflow をスキップした子ごとの selector。
 		// status は変えず、非空時のみ返す (Issue #1014)。
 		if len(integrityResult.SkippedParentRefs) > 0 {

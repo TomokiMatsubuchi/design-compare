@@ -1177,6 +1177,46 @@ func TestLayoutIntegrity_DuplicateWebSelectors(t *testing.T) {
 		}
 	})
 
+	t.Run("duplicate_parent_skips_parent_overflow", func(t *testing.T) {
+		// 実際の親は 2 件目 (x=400) だが、先勝ち索引だと 1 件目 (w=300) で判定して誤検出していた。
+		web := `[
+			{"selector":".card","x":0,"y":0,"w":300,"h":200},
+			{"selector":".card","x":400,"y":0,"w":300,"h":200},
+			{"selector":".card .title","x":410,"y":10,"w":100,"h":30,"parent":".card"}
+		]`
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Status != "success" || res.IssueCount != 0 {
+			t.Fatalf("expected success without parent_overflow, got %s/%d %v", res.Status, res.IssueCount, res.Issues)
+		}
+		if res.ParentOverflowSkippedAmbiguousParent != 1 || res.ParentCheckedNodes != 0 {
+			t.Errorf("skipped_ambiguous=%d parent_checked=%d, want 1/0", res.ParentOverflowSkippedAmbiguousParent, res.ParentCheckedNodes)
+		}
+		const note = "Skipped parent_overflow for 1 child node(s) whose parent selector appears more than once (ambiguous parent)."
+		if len(res.Details) == 0 || !strings.Contains(res.Details[0], note) {
+			t.Errorf("Expected summary to contain %q, got %v", note, res.Details)
+		}
+	})
+
+	t.Run("duplicate_non_parent_selector_keeps_parent_overflow", func(t *testing.T) {
+		// 重複しているのが親でなければ従来どおり検査する。
+		web := `[
+			{"selector":".row","x":0,"y":0,"w":100,"h":50},
+			{"selector":".row","x":0,"y":60,"w":100,"h":50},
+			{"selector":"#parent","x":0,"y":200,"w":100,"h":100},
+			{"selector":"#child","x":50,"y":210,"w":100,"h":30,"parent":"#parent"}
+		]`
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.ParentOverflowSkippedAmbiguousParent != 0 || res.ParentCheckedNodes != 1 || res.IssueCount != 1 {
+			t.Errorf("skipped_ambiguous=%d parent_checked=%d issues=%d, want 0/1/1", res.ParentOverflowSkippedAmbiguousParent, res.ParentCheckedNodes, res.IssueCount)
+		}
+	})
+
 	t.Run("duplicate_in_ignored_nodes_still_reported", func(t *testing.T) {
 		// 親参照インデックスと同じく ignore 前の元リストで数える。
 		web := `[
