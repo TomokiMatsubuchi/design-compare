@@ -2976,6 +2976,37 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			}
 		})
 
+		// Issue #1220: 親 selector が重複しているとき誤った parent_overflow を出さず件数で可視化する。
+		t.Run("ParentOverflowSkippedAmbiguousParent", func(t *testing.T) {
+			req := mcp.CallToolRequest{
+				Params: mcp.CallToolParams{
+					Arguments: map[string]any{
+						"mode":       "layout_integrity",
+						"web_layout": `[{"selector":".card","x":0,"y":0,"w":300,"h":200},{"selector":".card","x":400,"y":0,"w":300,"h":200},{"selector":".card .title","x":410,"y":10,"w":100,"h":30,"parent":".card"}]`,
+					},
+				},
+			}
+			res, err := compareDesignHandler(context.Background(), req)
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			var result map[string]interface{}
+			json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+			if result["status"] != "success" || result["issue_count"] != float64(0) {
+				t.Fatalf("expected success with no issues, got %#v", result)
+			}
+			if result["parent_overflow_skipped_ambiguous_parent"] != float64(1) {
+				t.Errorf("parent_overflow_skipped_ambiguous_parent=%v, want 1", result["parent_overflow_skipped_ambiguous_parent"])
+			}
+			if result["parent_checked_nodes"] != float64(0) {
+				t.Errorf("parent_checked_nodes=%v, want 0", result["parent_checked_nodes"])
+			}
+			dups, ok := result["duplicate_web_selectors"].([]interface{})
+			if !ok || len(dups) != 1 || dups[0] != ".card" {
+				t.Errorf("duplicate_web_selectors=%v, want [.card]", result["duplicate_web_selectors"])
+			}
+		})
+
 		// Issue #435: 親の w/h が 0 のとき status は success のまま件数で可視化する。
 		t.Run("ParentOverflowSkippedZeroGeom", func(t *testing.T) {
 			req := mcp.CallToolRequest{

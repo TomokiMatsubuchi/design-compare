@@ -93,6 +93,10 @@ type LayoutIntegrityResult struct {
 	// ParentOverflowSkippedZeroGeom は親ノードは入力にあるが w/h が 0 以下のため
 	// parent_overflow をスキップした checkable 子の件数（status は変えない）。
 	ParentOverflowSkippedZeroGeom int `json:"parent_overflow_skipped_zero_geom,omitempty"`
+	// ParentOverflowSkippedAmbiguousParent は parent の selector が入力内で重複しており、
+	// どの要素が親か決められないため parent_overflow をスキップした checkable 子の件数。
+	// 先勝ちの誤った親で判定して偽陽性を出さないための扱いで、status は検査した結果に従う。
+	ParentOverflowSkippedAmbiguousParent int `json:"parent_overflow_skipped_ambiguous_parent,omitempty"`
 	// SkippedParentRefs は ParentOverflowSkippedZeroGeom と同じ子ごとに 1 件、
 	// parent_overflow をスキップした子の selector を出現順で返す（非空時のみ）。
 	// 件数だけでなく「どの子が未検査か」を応答だけから特定できるようにする（Issue #1014）。
@@ -298,7 +302,11 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 	}
 
 	var issues []LayoutIssue
-	var parentChecked, skippedUnresolved, skippedZeroGeom int
+	var parentChecked, skippedUnresolved, skippedZeroGeom, skippedAmbiguous int
+	duplicateSet := make(map[string]bool, len(duplicateWebSelectors))
+	for _, sel := range duplicateWebSelectors {
+		duplicateSet[sel] = true
+	}
 	var skippedParentRefs []string
 	// ゼロ幾何親で parent_overflow をスキップした親セレクタ（出現順・重複なし）。
 	// details の代表表示用（件数は skippedZeroGeom。Issue #696）。
@@ -313,6 +321,11 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 		// （unresolved_parent_refs へは collectUnresolvedParentRefs が載せる）。
 		if wn.Parent == wn.Selector {
 			skippedUnresolved++
+			continue
+		}
+		// 親 selector が重複していると先勝ちの索引では実際の親を特定できない。
+		if duplicateSet[wn.Parent] {
+			skippedAmbiguous++
 			continue
 		}
 		if bySelector[wn.Parent] != nil {
@@ -342,12 +355,16 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 	result.IssueCount = len(issues)
 	result.Issues = issues
 	result.ParentOverflowSkippedZeroGeom = skippedZeroGeom
+	result.ParentOverflowSkippedAmbiguousParent = skippedAmbiguous
 	result.SkippedParentRefs = skippedParentRefs
 	summary := fmt.Sprintf("Checked %d nodes at viewport %.0fx%.0f CSS px%s. Found %d layout issues. Edges within %.1f CSS px of a boundary are treated as sub-pixel rounding and are not reported.",
 		len(checkable), viewportW, viewportH, viewportPresetNote(viewportW, viewportH), len(issues), layoutSlopPx)
 	if skippedUnresolved > 0 || skippedZeroGeom > 0 {
 		summary += fmt.Sprintf(" Skipped parent_overflow for %d child node(s) (%d unresolved parent ref(s), %d zero-geometry parent(s)).",
 			skippedUnresolved+skippedZeroGeom, len(unresolvedParentRefs), skippedZeroGeom)
+	}
+	if skippedAmbiguous > 0 {
+		summary += fmt.Sprintf(" Skipped parent_overflow for %d child node(s) whose parent selector appears more than once (ambiguous parent).", skippedAmbiguous)
 	}
 	// parent_checked_nodes=0 は親はみ出し検査が一度も走っていない合図。
 	// status は変えず要約行に注記し、success を「親検査込みの合格」と誤認させない (Issue #440)。
