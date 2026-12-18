@@ -414,6 +414,12 @@ func TestParseCLIArgsHelp(t *testing.T) {
 	if !strings.Contains(help, "Positional arguments are not accepted") {
 		t.Errorf("help output missing positional-args hint: %q", help)
 	}
+	if !strings.Contains(help, "Exit codes: 0 = success, 2 = mismatch, 1 = error") {
+		t.Errorf("help output missing exit codes line: %q", help)
+	}
+	if n := strings.Count(help, "(default true)"); n != 1 || strings.Contains(help, "(default true) (default true)") {
+		t.Errorf("(default true) should appear once per flag help, got %q", help)
+	}
 	if !strings.Contains(help, "diff-image-out") {
 		t.Errorf("help should list --diff-image-out, got %q", help)
 	}
