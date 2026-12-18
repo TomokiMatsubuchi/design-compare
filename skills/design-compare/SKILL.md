@@ -87,8 +87,10 @@ Keys are `w` / `h` — **not** `width` / `height`. Coordinates must live in one 
 // nodes: [{ selector: '.frame' }, { selector: '.card', parent: '.frame' }, ...]
 function extractWebLayout(nodes) {
   return nodes.map(({ selector, parent }) => {
-    const el = document.querySelector(selector);
-    if (!el) throw new Error(`missing: ${selector}`);
+    const els = document.querySelectorAll(selector);
+    if (els.length === 0) throw new Error(`missing: ${selector}`);
+    if (els.length > 1) throw new Error(`${selector} matches ${els.length} elements; split it into unique selectors (e.g. :nth-of-type)`);
+    const el = els[0];
     const r = el.getBoundingClientRect();
     const node = {
       selector,
@@ -106,6 +108,8 @@ JSON.stringify(extractWebLayout([
   { selector: '.card', parent: '.frame' },
 ]));
 ```
+
+**Repeated elements (cards, list rows):** `selector` is also the node's unique key, and `layout_integrity` only checks the nodes you pass in, so a capture that silently keeps only the first match leaves the other instances unchecked while the run still reports `success`. The snippet therefore throws when a selector matches more than one element. Split such selectors with `:nth-of-type(n)` (or similar) and list every instance, confirming that `querySelectorAll(selector).length` equals the number of `web_layout` entries for that selector. Enumerate the Figma side at the same granularity.
 
 Pass the resulting array as `web_layout` (or write it to a file and use `web_layout_path`). For Step 5 `layout_integrity`, resize the viewport to **768×1024** (portrait) or **1024×768** (landscape), then recapture DOM boxes in this same WebNode shape — do not reuse coordinates from a different viewport size.
 
