@@ -58,7 +58,7 @@ func TestDefaultIPadConstants(t *testing.T) {
 func TestCheckLayoutIntegrity(t *testing.T) {
 	t.Run("portrait_in_bounds_success", func(t *testing.T) {
 		web := `[{"selector":"#page","x":0,"y":0,"w":768,"h":200}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -104,7 +104,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 	t.Run("wide_900_mismatch_portrait_ok_landscape", func(t *testing.T) {
 		web := `[{"selector":"#wide","x":0,"y":0,"w":900,"h":100}]`
-		portrait, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		portrait, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -126,7 +126,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 			t.Errorf("portrait node=%#v, want %#v", portrait.Issues[0].Node, wantNode)
 		}
 
-		landscape, err := CheckLayoutIntegrity(web, 1024, 768, nil, nil)
+		landscape, err := CheckLayoutIntegrity(web, 1024, 768, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -138,7 +138,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 	// Issue #603: right=812 / viewport_width=768 → overflow_px=44, edge=right, node 付き。
 	t.Run("right_812_overflow_px_44", func(t *testing.T) {
 		web := `[{"selector":".card","x":0,"y":10,"w":812,"h":120}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -170,7 +170,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 	t.Run("wide_1100_mismatch_landscape", func(t *testing.T) {
 		web := `[{"selector":"#wide","x":0,"y":0,"w":1100,"h":100}]`
-		res, err := CheckLayoutIntegrity(web, 1024, 768, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 1024, 768, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -184,7 +184,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 	t.Run("negative_x_overflow", func(t *testing.T) {
 		web := `[{"selector":"#neg","x":-10,"y":0,"w":100,"h":50}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -202,7 +202,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 	t.Run("tall_page_vertical_scroll_ok", func(t *testing.T) {
 		web := `[{"selector":"#tall","x":0,"y":0,"w":768,"h":2000}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -213,7 +213,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 	t.Run("parent_overflow", func(t *testing.T) {
 		web := `[{"selector":"#card","x":0,"y":0,"w":400,"h":200},{"selector":"#child","x":0,"y":0,"w":500,"h":50,"parent":"#card"}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -262,7 +262,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		// 親より幅広の子が左右両方ではみ出す。ビューポート内に収め、parent_overflow だけを数える。
 		// 親 x=100,w=200 / 子 x=50,w=300 → left 50px・right 50px。
 		web := `[{"selector":"#card","x":100,"y":0,"w":200,"h":200},{"selector":"#child","x":50,"y":0,"w":300,"h":50,"parent":"#card"}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -322,7 +322,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 	t.Run("parent_overflow_vertical_edges", func(t *testing.T) {
 		// 親 y=0,h=100 / 子 y=-20,h=140 → 上 20px・下 20px。
 		web := `[{"selector":"#card","x":0,"y":0,"w":400,"h":100},{"selector":"#child","x":10,"y":-20,"w":100,"h":140,"parent":"#card"}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -343,7 +343,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 	t.Run("missing_parent_skips_parent_check", func(t *testing.T) {
 		web := `[{"selector":"#orphan","x":0,"y":0,"w":100,"h":50,"parent":"#gone"}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -374,7 +374,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 	t.Run("self_referential_parent_reported", func(t *testing.T) {
 		// parent が自分自身だと包含検査が常に無発火になるため、未解決と同じく報告する。
 		web := `[{"selector":"#self","x":0,"y":0,"w":100,"h":50,"parent":"#self"}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -395,7 +395,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 	t.Run("no_parent_refs_reports_parent_checked_zero", func(t *testing.T) {
 		// 親キーを持たないフラットな DOM。viewport 内で崩れが無くても parent_overflow は未適用。
 		web := `[{"selector":"#a","x":0,"y":0,"w":768,"h":100},{"selector":"#b","x":10,"y":10,"w":100,"h":50}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -415,7 +415,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 	t.Run("parent_typo_unresolved_ref", func(t *testing.T) {
 		web := `[{"selector":"#card","x":0,"y":0,"w":400,"h":200},{"selector":"#child","x":0,"y":0,"w":500,"h":50,"parent":"#card-typo"}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -434,7 +434,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 	t.Run("zero_geometry_parent_skips_parent_check", func(t *testing.T) {
 		// 親は入力にあるが w/h=0 のため parent_overflow 不可。status は success のまま件数で可視化。
 		web := `[{"selector":"#card","x":0,"y":0,"w":0,"h":0},{"selector":"#child","x":0,"y":0,"w":100,"h":50,"parent":"#card"}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -480,7 +480,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		// Issue #696: h=0 の親と、親ボックスを超える子がいても parent_overflow は無言にせず
 		// details に件数+代表セレクタを出し、status は従来どおり（viewport 内なら success）。
 		web := `[{"selector":"#card","x":0,"y":0,"w":400,"h":0},{"selector":"#child-a","x":0,"y":0,"w":500,"h":50,"parent":"#card"},{"selector":"#child-b","x":10,"y":10,"w":450,"h":40,"parent":"#card"}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -513,7 +513,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 	// Issue #1014: 同一 selector の子が重なっても子ごとに 1 件残し、件数と一致させる。
 	t.Run("skipped_parent_refs_per_child_including_duplicate_selector", func(t *testing.T) {
 		web := `[{"selector":"#wrap","x":100,"y":100,"w":0,"h":0},{"selector":"#child","x":0,"y":0,"w":500,"h":50,"parent":"#wrap"},{"selector":"#child","x":0,"y":60,"w":400,"h":40,"parent":"#wrap"}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -528,7 +528,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 	t.Run("ignored_parent_with_zero_geometry_reports_skip", func(t *testing.T) {
 		// 除外かつゼロ幾何の親: 親検査はスキップされ、ゼロ幾何スキップとして見える。
 		web := `[{"selector":"#card","x":0,"y":0,"w":0,"h":0},{"selector":"#child","x":10,"y":10,"w":80,"h":40,"parent":"#card"}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#card"}, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#card"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -548,7 +548,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 	t.Run("ignore_nodes_excludes_overflow", func(t *testing.T) {
 		web := `[{"selector":"#page","x":0,"y":0,"w":100,"h":50},{"selector":"#wide","x":0,"y":0,"w":900,"h":50}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#wide"}, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#wide"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -563,7 +563,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 	t.Run("ignored_parent_still_resolves_for_child_overflow", func(t *testing.T) {
 		// 親を ignore しても、子の parent_overflow には親座標を使う（報告対象外≠親解決不能）。
 		web := `[{"selector":"#card","x":0,"y":0,"w":400,"h":200},{"selector":"#child","x":0,"y":0,"w":500,"h":50,"parent":"#card"}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#card"}, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#card"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -590,7 +590,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 	t.Run("unresolved_parent_reported_status_unchanged", func(t *testing.T) {
 		web := `[{"selector":"#child","x":0,"y":0,"w":100,"h":100,"parent":"#missing"}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -610,7 +610,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 	t.Run("ignore_nodes_wildcard_and_unmatched", func(t *testing.T) {
 		web := `[{"selector":".ad-banner","x":0,"y":0,"w":900,"h":50},{"selector":"#ok","x":0,"y":0,"w":100,"h":50}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{".ad-*", "#missing"}, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{".ad-*", "#missing"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -626,7 +626,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 	// '*' 単独は全ノード除外のまま (Issue #1110)。
 	t.Run("ignore_nodes_symbol_star_not_all", func(t *testing.T) {
 		web := `[{"selector":"#a","x":0,"y":0,"w":100,"h":100},{"selector":".card","x":0,"y":0,"w":50,"h":50}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{".*"}, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{".*"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -638,7 +638,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 
 		web2 := `[{"selector":"#a","x":0,"y":0,"w":100,"h":100},{"selector":"div.card","x":0,"y":0,"w":50,"h":50}]`
-		hash, err := CheckLayoutIntegrity(web2, 768, 1024, []string{"#*"}, nil)
+		hash, err := CheckLayoutIntegrity(web2, 768, 1024, []string{"#*"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -650,7 +650,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 
 		noHash := `[{"selector":"div.card","x":0,"y":0,"w":100,"h":100},{"selector":".card","x":0,"y":0,"w":50,"h":50}]`
-		unmatched, err := CheckLayoutIntegrity(noHash, 768, 1024, []string{"#*"}, nil)
+		unmatched, err := CheckLayoutIntegrity(noHash, 768, 1024, []string{"#*"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -658,7 +658,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 			t.Fatalf("got %#v", unmatched)
 		}
 
-		all, err := CheckLayoutIntegrity(web, 768, 1024, []string{"*"}, nil)
+		all, err := CheckLayoutIntegrity(web, 768, 1024, []string{"*"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -670,7 +670,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 	// '#card' は '.card' を除外しないため、はみ出す '.card' が検出される (Issue #1127)。
 	t.Run("ignore_nodes_symbol_exact", func(t *testing.T) {
 		web := `[{"selector":"#card","x":0,"y":0,"w":100,"h":100},{"selector":".card","x":200,"y":0,"w":600,"h":100}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#card"}, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#card"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -678,7 +678,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 			t.Fatalf("got %#v", res)
 		}
 
-		bare, err := CheckLayoutIntegrity(web, 768, 1024, []string{"card"}, nil)
+		bare, err := CheckLayoutIntegrity(web, 768, 1024, []string{"card"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -690,7 +690,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 	t.Run("ignore_region_by_center", func(t *testing.T) {
 		web := `[{"selector":"#page","x":0,"y":0,"w":100,"h":50},{"selector":"#wide","x":0,"y":0,"w":900,"h":50}]`
 		// #wide center is (450, 25)
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, []Region{{X: 400, Y: 0, W: 100, H: 50}})
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, []Region{{X: 400, Y: 0, W: 100, H: 50}}, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -710,7 +710,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 			{"selector":"body > .ad","x":0,"y":100,"w":900,"h":50},
 			{"selector":"#ok","x":0,"y":200,"w":100,"h":50}
 		]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"body*"}, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"body*"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -722,7 +722,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 			t.Fatalf("IgnoredNodes=%v want %v", res.IgnoredNodes, want)
 		}
 
-		allIgnored, err := CheckLayoutIntegrity(web, 768, 1024, []string{"body*", "#ok"}, nil)
+		allIgnored, err := CheckLayoutIntegrity(web, 768, 1024, []string{"body*", "#ok"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -734,7 +734,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 			t.Fatalf("IgnoredNodes=%v want %v", allIgnored.IgnoredNodes, wantAll)
 		}
 
-		none, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		none, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -744,7 +744,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 	})
 
 	t.Run("empty_array_mismatch", func(t *testing.T) {
-		res, err := CheckLayoutIntegrity("[]", 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity("[]", 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -755,7 +755,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 	t.Run("all_ignored_skipped", func(t *testing.T) {
 		web := `[{"selector":"#wide","x":0,"y":0,"w":900,"h":50}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#wide"}, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#wide"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -771,7 +771,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 	})
 
 	t.Run("invalid_json", func(t *testing.T) {
-		_, err := CheckLayoutIntegrity("{", 768, 1024, nil, nil)
+		_, err := CheckLayoutIntegrity("{", 768, 1024, nil, nil, false)
 		if err == nil || !strings.Contains(err.Error(), "failed to parse Web layout JSON") {
 			t.Fatalf("got %v", err)
 		}
@@ -781,7 +781,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		web := `[{"selector":"#a","x":0,"y":0,"w":10,"h":10}]`
 		cases := [][2]float64{{0, 1024}, {768, 0}, {-1, 1024}, {768, -1}}
 		for _, c := range cases {
-			_, err := CheckLayoutIntegrity(web, c[0], c[1], nil, nil)
+			_, err := CheckLayoutIntegrity(web, c[0], c[1], nil, nil, false)
 			if err == nil || !strings.Contains(err.Error(), "viewport_width and viewport_height must be greater than 0") {
 				t.Errorf("w=%v h=%v err=%v", c[0], c[1], err)
 			}
@@ -790,7 +790,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 	t.Run("subpixel_slop", func(t *testing.T) {
 		half := `[{"selector":"#a","x":0,"y":0,"w":768.5,"h":10}]`
-		res, err := CheckLayoutIntegrity(half, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(half, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -799,7 +799,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 
 		exact := `[{"selector":"#a","x":0,"y":0,"w":769,"h":10}]`
-		res, err = CheckLayoutIntegrity(exact, 768, 1024, nil, nil)
+		res, err = CheckLayoutIntegrity(exact, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -808,7 +808,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 
 		over := `[{"selector":"#a","x":0,"y":0,"w":769.5,"h":10}]`
-		res, err = CheckLayoutIntegrity(over, 768, 1024, nil, nil)
+		res, err = CheckLayoutIntegrity(over, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -819,7 +819,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 	t.Run("parent_subpixel_slop", func(t *testing.T) {
 		half := `[{"selector":"#p","x":0,"y":0,"w":100,"h":50},{"selector":"#c","x":0,"y":0,"w":100.5,"h":10,"parent":"#p"}]`
-		res, err := CheckLayoutIntegrity(half, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(half, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -827,7 +827,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 			t.Fatalf("0.5px parent overflow should not flag: %#v", res)
 		}
 		over := `[{"selector":"#p","x":0,"y":0,"w":100,"h":50},{"selector":"#c","x":0,"y":0,"w":101.5,"h":10,"parent":"#p"}]`
-		res, err = CheckLayoutIntegrity(over, 768, 1024, nil, nil)
+		res, err = CheckLayoutIntegrity(over, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -840,7 +840,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		// Issue #555: 0x0 と正常が混在しても success / checked_nodes=1 のまま、
 		// 除外件数と details 注記で未検査分が分かる。
 		web := `[{"selector":"#hidden","x":0,"y":0,"w":0,"h":0},{"selector":"#ok","x":0,"y":0,"w":100,"h":50}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -885,7 +885,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		// Issue #1020: parsed_nodes は ignore 前の総数。除外ノードも含めるため、
 		// checked_nodes + ignored_count + skipped_zero_geometry_nodes と一致する。
 		web := `[{"selector":"#ok","x":0,"y":0,"w":100,"h":100},{"selector":"#collapsed","x":5000,"y":0,"w":0,"h":40},{"selector":"#ok2","x":0,"y":200,"w":50,"h":50},{"selector":"#ignored","x":0,"y":300,"w":50,"h":50}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#ignored"}, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#ignored"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -900,7 +900,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 	t.Run("negative_geometry_is_input_error", func(t *testing.T) {
 		// 一部ノードだけ負の w/h でも、無言の除外ではなく入力エラーにする。
 		web := `[{"selector":"#page","x":0,"y":0,"w":768,"h":200},{"selector":"#badge","x":0,"y":0,"w":-120,"h":24}]`
-		_, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		_, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err == nil {
 			t.Fatal("expected input error for negative width/height")
 		}
@@ -917,7 +917,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		// 「データが空」とは区別したメッセージで幾何欠落を通知する。
 		// キー名ミス（width/height 等）は parseWebLayoutNodes で入力エラーになる。
 		web := `[{"selector":"#a","x":0,"y":0,"w":0,"h":0}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -954,7 +954,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 			{"selector":"#hidden-a","x":0,"y":0,"w":0,"h":0},
 			{"selector":"#hidden-b","x":0,"y":0,"w":0,"h":0}
 		]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -994,7 +994,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 			{"selector":"#b","x":0,"y":0,"w":100,"h":50},
 			{"selector":"#collapsed","x":0,"y":0,"w":0,"h":0}
 		]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1024,7 +1024,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		// skipped と誤報せず、ゼロ幾何の mismatch にする（Issue #475 / #671）。
 		// 件数は ignore 適用前の入力件数（totalNodes）を出す。
 		web := `[{"selector":"#wide","x":0,"y":0,"w":900,"h":50},{"selector":"#a","x":0,"y":0,"w":0,"h":0}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#wide"}, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#wide"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1051,7 +1051,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 	t.Run("summary_viewport_preset_note", func(t *testing.T) {
 		web := `[{"selector":"#page","x":0,"y":0,"w":768,"h":200}]`
 
-		port, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		port, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1059,7 +1059,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 			t.Fatalf("portrait summary=%v", port.Details)
 		}
 
-		land, err := CheckLayoutIntegrity(web, 1024, 768, nil, nil)
+		land, err := CheckLayoutIntegrity(web, 1024, 768, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1069,7 +1069,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 		// 明示 viewport_width / viewport_height でプリセットと異なるサイズを指定した
 		// 場合は、実サイズと食い違う iPad プリセットの注記を出さない。
-		custom, err := CheckLayoutIntegrity(web, 1024, 600, nil, nil)
+		custom, err := CheckLayoutIntegrity(web, 1024, 600, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1086,7 +1086,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		// #ad center (450, 25) は 1 つ目の領域に含まれ、2 つ目（座標ミス相当）は
 		// どのノード中心にも当たらないため UnmatchedIgnoreRegions に報告される。
 		regions := []Region{{X: 400, Y: 0, W: 100, H: 50}, {X: 900, Y: 900, W: 10, H: 10}}
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, regions)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, regions, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1099,7 +1099,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 		// 全領域がノード中心に当たる場合は何も報告しない。
 		hit := []Region{{X: 0, Y: 0, W: 100, H: 50}}
-		res2, err := CheckLayoutIntegrity(web, 768, 1024, nil, hit)
+		res2, err := CheckLayoutIntegrity(web, 768, 1024, nil, hit, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1110,7 +1110,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 
 	t.Run("both_issue_types", func(t *testing.T) {
 		web := `[{"selector":"#card","x":0,"y":0,"w":400,"h":50},{"selector":"#child","x":0,"y":0,"w":900,"h":50,"parent":"#card"}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1142,11 +1142,11 @@ func TestLayoutIntegrity_DuplicateWebSelectors(t *testing.T) {
 			{"selector":".card-2","x":0,"y":200,"w":300,"h":100}
 		]`
 
-		dup, err := CheckLayoutIntegrity(dupWeb, 768, 1024, nil, nil)
+		dup, err := CheckLayoutIntegrity(dupWeb, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		unique, err := CheckLayoutIntegrity(uniqueWeb, 768, 1024, nil, nil)
+		unique, err := CheckLayoutIntegrity(uniqueWeb, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1184,7 +1184,7 @@ func TestLayoutIntegrity_DuplicateWebSelectors(t *testing.T) {
 			{"selector":".ad","x":100,"y":0,"w":100,"h":50},
 			{"selector":"#ok","x":0,"y":100,"w":100,"h":50}
 		]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{".ad"}, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{".ad"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1203,7 +1203,7 @@ func TestLayoutIntegrity_UTF8BOMStripped(t *testing.T) {
 	webJSON := `[{"selector":"#page","x":0,"y":0,"w":768,"h":200}]`
 
 	t.Run("without_bom", func(t *testing.T) {
-		result, err := CheckLayoutIntegrity(webJSON, 768, 1024, nil, nil)
+		result, err := CheckLayoutIntegrity(webJSON, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatalf("CheckLayoutIntegrity failed: %v", err)
 		}
@@ -1213,7 +1213,7 @@ func TestLayoutIntegrity_UTF8BOMStripped(t *testing.T) {
 	})
 
 	t.Run("with_bom", func(t *testing.T) {
-		result, err := CheckLayoutIntegrity("\uFEFF"+webJSON, 768, 1024, nil, nil)
+		result, err := CheckLayoutIntegrity("\uFEFF"+webJSON, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatalf("CheckLayoutIntegrity failed with BOM-prefixed JSON: %v", err)
 		}
@@ -1252,7 +1252,7 @@ func TestLayoutIntegrity_ShapeMismatchGuidesArrayFormat(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := CheckLayoutIntegrity(tc.webJSON, 768, 1024, nil, nil)
+			_, err := CheckLayoutIntegrity(tc.webJSON, 768, 1024, nil, nil, false)
 			if err == nil {
 				t.Fatal("expected a shape error")
 			}
@@ -1308,7 +1308,7 @@ func TestLayoutIntegrity_RequiredKeys(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := CheckLayoutIntegrity(tc.webJSON, 768, 1024, nil, nil)
+			_, err := CheckLayoutIntegrity(tc.webJSON, 768, 1024, nil, nil, false)
 			if err == nil {
 				t.Fatal("expected input error for invalid layout node fields")
 			}
@@ -1320,7 +1320,7 @@ func TestLayoutIntegrity_RequiredKeys(t *testing.T) {
 
 	t.Run("correct_keys_still_detect_overflow", func(t *testing.T) {
 		web := `[{"selector":"body","x":0,"y":0,"w":768,"h":1024},{"selector":"#card","x":900,"y":10,"w":300,"h":100}]`
-		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1405,7 +1405,7 @@ func TestLimitLayoutIntegrityIssues(t *testing.T) {
 // TestLayoutIntegrity_ViewportOverflowBothSides は 1 ノードが左右同時にはみ出すとき両辺を報告することを固定する。
 func TestLayoutIntegrity_ViewportOverflowBothSides(t *testing.T) {
 	web := `[{"selector":".wide","x":-10,"y":0,"w":1000,"h":100}]`
-	res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+	res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1428,7 +1428,7 @@ func TestLayoutIntegrity_ViewportOverflowBothSides(t *testing.T) {
 // TestLayoutIntegrity_ParentOverflowBothSides は子が親の左右同時にはみ出すとき両辺を報告することを固定する。
 func TestLayoutIntegrity_ParentOverflowBothSides(t *testing.T) {
 	web := `[{"selector":".p","x":100,"y":0,"w":200,"h":100},{"selector":".c","x":50,"y":10,"w":400,"h":50,"parent":".p"}]`
-	res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil)
+	res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1443,4 +1443,102 @@ func TestLayoutIntegrity_ParentOverflowBothSides(t *testing.T) {
 			t.Errorf("unexpected issue %#v", is)
 		}
 	}
+}
+
+func TestCheckLayoutIntegrityOverlap(t *testing.T) {
+	overlapping := `[{"selector":"#a","x":0,"y":0,"w":100,"h":100},{"selector":"#b","x":50,"y":50,"w":100,"h":100}]`
+
+	t.Run("default_false_unchanged", func(t *testing.T) {
+		res, err := CheckLayoutIntegrity(overlapping, 768, 1024, nil, nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Status != "success" || res.IssueCount != 0 {
+			t.Fatalf("got status=%s issues=%d", res.Status, res.IssueCount)
+		}
+	})
+
+	t.Run("detects_overlap", func(t *testing.T) {
+		res, err := CheckLayoutIntegrity(overlapping, 768, 1024, nil, nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Status != "mismatch" || res.IssueCount != 1 {
+			t.Fatalf("got status=%s issues=%d", res.Status, res.IssueCount)
+		}
+		is := res.Issues[0]
+		if is.Type != "sibling_overlap" || is.Selector != "#a" || is.OverflowPx != 50 {
+			t.Errorf("unexpected issue: %+v", is)
+		}
+		if !strings.Contains(is.Detail, `"#b"`) || !strings.Contains(is.Detail, "w=50.00, h=50.00") {
+			t.Errorf("detail=%q", is.Detail)
+		}
+	})
+
+	t.Run("touching_and_slop_not_flagged", func(t *testing.T) {
+		web := `[{"selector":"#a","x":0,"y":0,"w":100,"h":100},{"selector":"#b","x":100,"y":0,"w":100,"h":100},{"selector":"#c","x":0,"y":99.5,"w":100,"h":100}]`
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.IssueCount != 0 {
+			t.Fatalf("issues=%v", res.Issues)
+		}
+	})
+
+	t.Run("ancestor_descendant_excluded", func(t *testing.T) {
+		web := `[{"selector":"#root","x":0,"y":0,"w":300,"h":300},{"selector":"#mid","x":10,"y":10,"w":200,"h":200,"parent":"#root"},{"selector":"#leaf","x":20,"y":20,"w":50,"h":50,"parent":"#mid"}]`
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.IssueCount != 0 {
+			t.Fatalf("issues=%v", res.Issues)
+		}
+	})
+
+	t.Run("ignored_ancestor_still_links_chain", func(t *testing.T) {
+		web := `[{"selector":"#root","x":0,"y":0,"w":300,"h":300},{"selector":"#mid","x":10,"y":10,"w":200,"h":200,"parent":"#root"},{"selector":"#leaf","x":20,"y":20,"w":50,"h":50,"parent":"#mid"}]`
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#mid"}, nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.IssueCount != 0 {
+			t.Fatalf("issues=%v", res.Issues)
+		}
+	})
+
+	t.Run("ignored_node_not_reported", func(t *testing.T) {
+		res, err := CheckLayoutIntegrity(overlapping, 768, 1024, []string{"#b"}, nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.IssueCount != 0 {
+			t.Fatalf("issues=%v", res.Issues)
+		}
+	})
+
+	t.Run("zero_geometry_skipped", func(t *testing.T) {
+		web := `[{"selector":"#a","x":0,"y":0,"w":100,"h":100},{"selector":"#z","x":10,"y":10,"w":0,"h":50}]`
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.IssueCount != 0 {
+			t.Fatalf("issues=%v", res.Issues)
+		}
+	})
+
+	t.Run("parent_cycle_terminates", func(t *testing.T) {
+		web := `[{"selector":"#a","x":0,"y":0,"w":100,"h":100,"parent":"#b"},{"selector":"#b","x":50,"y":50,"w":100,"h":100,"parent":"#a"}]`
+		res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, is := range res.Issues {
+			if is.Type == "sibling_overlap" {
+				t.Fatalf("mutual ancestors must not be reported as overlap: %+v", is)
+			}
+		}
+	})
 }

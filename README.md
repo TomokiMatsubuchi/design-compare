@@ -15,7 +15,7 @@
 | **`layout_tree`**<br>(構造的比較) | **DOM構造 vs Figma構造** | FigmaとWebそれぞれの要素の幾何位置 (Bounding Box JSON) | 親要素に対する相対的なX, Y, Width, Height比率を算出し、要素の並び順や階層が合っているかをデータレベルで比較します。文字や色の違いを完全に無視して**「配置テンプレート（木）」**を検証します。 |
 | **`perceptual`**<br>(知覚的画像VRT) | **空間の明暗配置パターン** | 画像パス / base64 で指定した Figma の画像 vs Web スクショ | 画像を粗く縮小（16x16）してグレースケール化し、Average Hash（aHash）の明暗パターンとして比較します。文字内容やフォント・色の違いを無視し、**「見た目の大まかなレイアウト配置」**が合っているかを判定します。 |
 | **`strict`**<br>(厳密画素VRT) | **画素単位のビジュアル比較** | 画像パス / base64 で指定した Figma の画像 vs Web スクショ | pixelmatch アルゴリズム（Go 実装: github.com/orisano/pixelmatch）を用い、画素単位で色の違いを厳密に比較します（既定ではアンチエイリアスの境界は自動除外。`include_aa=true` で AA 境界も差分に含める）。色味や余白、線の太さなど、**微細なビジュアル差異の検知**に使用します。**両画像はピクセル寸法（縦横の画素数）が完全に一致している必要があります。** Retina 環境の DPR（device pixel ratio）差やフルページ撮影などでサイズが異なる場合は `image size mismatch` エラーになるため、同じビューポートサイズと DPR で両スクリーンショットを撮り直すか、サイズの異なる画像も比較できる `perceptual` モードを使用してください。 |
-| **`layout_integrity`**<br>(レイアウト崩れ検査) | **Web DOMボックス vs CSSビューポート** | Web側の要素の幾何位置 (Bounding Box JSON) のみ（**Figma不要**） | Figmaのデスクトップ/モバイル フレームがピクセルパーフェクトでも、タブレット幅では崩れることがあります。Web DOMのBounding BoxとCSSビューポートだけを比較し、横方向のはみ出し（`viewport_overflow_x`）と親要素からの逸脱（`parent_overflow`）を検出します。既定は iPad **縦向き 768x1024** CSS px。**横向き 1024x768** は `viewport_preset=ipad_landscape`（または `viewport_width`/`viewport_height`）で検査します。縦スクロール（高さ超え）は失敗にしません。 |
+| **`layout_integrity`**<br>(レイアウト崩れ検査) | **Web DOMボックス vs CSSビューポート** | Web側の要素の幾何位置 (Bounding Box JSON) のみ（**Figma不要**） | Figmaのデスクトップ/モバイル フレームがピクセルパーフェクトでも、タブレット幅では崩れることがあります。Web DOMのBounding BoxとCSSビューポートだけを比較し、横方向のはみ出し（`viewport_overflow_x`）と親要素からの逸脱（`parent_overflow`）を検出します（`check_overlap=true` では兄弟要素の重なり `sibling_overlap` も検出）。既定は iPad **縦向き 768x1024** CSS px。**横向き 1024x768** は `viewport_preset=ipad_landscape`（または `viewport_width`/`viewport_height`）で検査します。縦スクロール（高さ超え）は失敗にしません。 |
 
 ### 差分画像 (`diff_image`) の見方 (`perceptual` モード)
 
@@ -134,6 +134,7 @@ Go サーバーのツールの JSON Schema では `figma_layout` / `web_layout` 
 | `viewport_width` | number | `layout_integrity` | 0 より大 | 768 | CSS ピクセルのビューポート幅。指定時は `viewport_preset` の幅を上書きする。 |
 | `viewport_height` | number | `layout_integrity` | 0 より大 | 1024 | CSS ピクセルのビューポート高さ。指定時は `viewport_preset` の高さを上書きする。 |
 | `count_extra_web` | boolean | `layout_tree` | true / false | false | `true` の場合、どの Figma ノードにもマッチしなかった Web ノード（実装側の余分な要素）を一致率の分母に加算して一致率を下げる。 |
+| `check_overlap` | boolean | `layout_integrity` | true / false | false | `true` の場合、検査対象ノード（`ignore_nodes` / `ignore_region` 適用後・非ゼロ幾何）の全ペアのうち、`parent` の連鎖で祖先・子孫の関係にないものの Bounding Box が幅・高さともに 1px 超で交差するとき `sibling_overlap` を返す。`detail` に重なっている相手の selector と交差の幅・高さ（px）、`overflow_px` に交差の幅と高さの小さい方が入る（`edge` は空、`child_edge` / `limit_edge` は 0）。既定 `false` では既存の応答は変わらない。意図的な重なり（ドロップダウン等）は `ignore_nodes` で除外する。実効値は応答の `check_overlap` に返る。 |
 | `max_details` | integer | `layout_tree` / `layout_integrity` | 0 以上 | 0 | `details` 行の最大件数。0（未指定）は無制限。1 以上のとき先頭から指定件数に切り詰め、末尾に `... and N more details omitted (max_details=M)` を付ける。`layout_tree` は加えて `mismatched_pairs` / `mismatched_nodes` / `extra_web_nodes` も同じ件数に切り詰め、省略時は `mismatched_pairs_omitted` / `extra_web_nodes_omitted` を返す（`extra_web_count` は実件数のまま。`ignored_nodes` は `ignored_count` と一致させるため対象外）。`layout_integrity` は `details` と `issues` を同じ件数に切り詰め、省略時は `issues_omitted` を返す（`issue_count` は実件数のまま）。 |
 | `max_diff_cells` | integer | `perceptual` | 0 以上 | 0 | `diff_cells` の最大件数。0（未指定）は無制限。1 以上のとき先頭（行優先順）から指定件数に切り詰め、省略した件数を `diff_cells_omitted` で返す。`diff_blocks` / `total_blocks` / `diff_region` は影響を受けず、全不一致セルを表す。CLI では `--max-diff-cells` に対応する。 |
 | `max_matched_details` | integer | `layout_tree` | 0 以上 | 20（未指定時） | `details` の一致ペア行（`Matched: '…' ↔ '…'`）の最大件数。未指定時は 20。超過時は先頭から指定件数を残し、末尾に `... and N more matched pairs omitted (max_matched_details=M)` を付ける。明示的な 0 は無制限。`matched_nodes` / `matched_pairs` は全件のまま返す。`max_details` とは独立に適用され、`max_details` の切り詰めはその後に行われる。CLI では `--max-matched-details` に対応する。 |
@@ -300,6 +301,7 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 | `skipped_zero_geometry_nodes` | number | 常時 | `w`/`h` ≤ 0 のため検査しなかったノード数（0 のときも返る。`status` / `checked_nodes` は変えない。検査対象が残る場合は `details` の要約行直後にも件数を出す。全件ゼロのときは既存の 1 行メッセージのみ） |
 | `parent_checked_nodes` | number | 常時 | `parent` を解決して包含検査した件数。0 なら `parent_overflow` 未適用（`details` の要約行に注記。`layout_tree` の `absolute_mode_pairs` と同種） |
 | `issue_count` | number | 常時 | 検出した崩れ件数 |
+| `check_overlap` | boolean | 常時 | 兄弟要素の重なり検査（`sibling_overlap`）を行ったか（未指定時は既定 `false`） |
 | `issues` | object[] | 崩れあり | 各件の `type` / `selector` / `detail` / `edge`（`left` / `right` / `top` / `bottom`）/ `overflow_px`（はみ出し量の正の px）/ `child_edge`（はみ出した子の辺の座標。左・上は負値もあり得る）/ `limit_edge`（超えた上限。`viewport_overflow_x` は viewport の該当辺で、`right` は `viewport_width`・`left` は `0`。`parent_overflow` は親の該当辺）/ `node`（対象ノードの `x` / `y` / `w` / `h`）。`overflow_px` は常に `child_edge` と `limit_edge` の差の絶対値。`parent_overflow` のときは `parent_selector` も付く。`max_details` > 0 のときは先頭からその件数までに切り詰め（`issue_count` は実件数のまま） |
 | `issues_omitted` | number | 切り詰め時のみ | `issues` から省略した件数（`max_details` > 0 かつ実件数が上限超のとき） |
 | `details` | string[] | 常時 | 要約行＋各 issue の detail。`parent_overflow` スキップ時は要約に件数を追記。`parent_checked_nodes=0` のときは未適用注記を同じ要約行に追記（`max_details` の切り詰めで issue の detail を押し出さないため）。過半数ゼロ幾何のときは `checked_nodes` と入力差の 1 行も付く。少数の零サイズ除外時は `skipped_zero_geometry` に対応する 1 行注記も付く。ゼロ幾何除外があるときは要約行の直後に `<N> nodes were not checked because their width/height is 0 (hidden elements or mis-keyed geometry)` の行も付く（全件ゼロ・全件除外のときは付かない）。`max_details` > 0 のときは先頭からその件数＋省略行（`... and N more details omitted`）になる |
@@ -520,6 +522,7 @@ pi remove npm:design-compare   # アンインストール
 | `web_layout` / `web_layout_path` | `layout_tree`, `layout_integrity` |
 | `ignore_nodes` | `layout_tree`, `layout_integrity` |
 | `count_extra_web` / `pass_rate` / `absolute_tolerance_px` / `max_matched_details` | `layout_tree` |
+| `check_overlap` | `layout_integrity` |
 | `max_details` | `layout_tree`, `layout_integrity` |
 | `max_diff_cells` | `perceptual` |
 | `ignore_region` | `layout_tree`, `perceptual`, `strict`, `layout_integrity` |

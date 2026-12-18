@@ -6360,6 +6360,8 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			{"layout_integrity", "generate_diff", false, true, ""},
 			{"layout_integrity", "diff_image_content", true, true, ""},
 			{"layout_integrity", "count_extra_web", true, true, ""},
+			{"layout_integrity", "check_overlap", true, false, ""},
+			{"layout_tree", "check_overlap", true, true, ""},
 			{"layout_integrity", "max_details", 2.0, false, ""},
 			{"layout_integrity", "max_diff_cells", 2.0, true, ""},
 			{"layout_integrity", "ignore_nodes", "#page", false, ""},
@@ -7885,6 +7887,7 @@ func TestTypedArgHelpers(t *testing.T) {
 			{"max_diff_pixels", 2.9},
 			{"generate_diff", "abc"},
 			{"count_extra_web", ""},
+			{"check_overlap", "abc"},
 		}
 		for _, tc := range cases {
 			req := reqWithArgs(map[string]any{tc.key: tc.val})

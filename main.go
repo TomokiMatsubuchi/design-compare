@@ -125,6 +125,9 @@ func newCompareDesignTool() mcp.Tool {
 		mcp.WithBoolean("count_extra_web",
 			mcp.Description("For 'layout_tree' mode: when true, Web nodes that did not match any Figma node (extra implementation elements) are counted in the match rate denominator, lowering the match rate. Default false (extra elements are always reported in the 'extra_web_count' / 'extra_web_nodes' response fields and in 'details', regardless of this flag)."),
 		),
+		mcp.WithBoolean("check_overlap",
+			mcp.Description("For 'layout_integrity' mode: when true, also report 'sibling_overlap' issues for every pair of checked nodes whose bounding boxes intersect by more than 1px in both width and height, excluding ancestor/descendant pairs resolved via 'parent'. The detail names the overlapped selector and the intersection size in px. Default false (existing results are unchanged; keep false when intentional overlaps such as dropdowns exist or exclude them with ignore_nodes). The effective value is echoed as 'check_overlap'."),
+		),
 		mcp.WithInteger("max_details",
 			mcp.Min(0),
 			mcp.Description("For 'layout_tree' and 'layout_integrity' modes: maximum number of detail lines to return (default 0 = unlimited). When greater than 0, the leading lines (summary first) are kept up to this count and a final omit line is appended ('... and N more details omitted'). In 'layout_tree', mismatched_pairs / mismatched_nodes / extra_web_nodes are also truncated to the same cap with mismatched_pairs_omitted / extra_web_nodes_omitted reporting how many were dropped (ignored_nodes is not truncated so it stays aligned with ignored_count). Useful to keep large layout comparisons from flooding the MCP client context. In 'layout_integrity', 'details' and 'issues' are truncated to the same cap with issues_omitted reporting how many issues were dropped; 'issue_count' stays the full count so pass/fail and total size remain visible."),
@@ -564,6 +567,7 @@ var modeParamSupport = map[string]map[string]bool{
 	"ignore_nodes":          {"layout_tree": true, "layout_integrity": true},
 	"ignore_region":         {"layout_tree": true, "perceptual": true, "strict": true, "layout_integrity": true},
 	"count_extra_web":       {"layout_tree": true},
+	"check_overlap":         {"layout_integrity": true},
 	"max_details":           {"layout_tree": true, "layout_integrity": true},
 	"max_diff_cells":        {"perceptual": true},
 	"max_matched_details":   {"layout_tree": true},
@@ -1511,7 +1515,12 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			return mcp.NewToolResultError("max_details must be >= 0 (0 = unlimited)."), nil
 		}
 
-		integrityResult, err := comparator.CheckLayoutIntegrity(webLayout, viewportW, viewportH, ignoreList, ignoreRegions)
+		checkOverlap, err := boolArg(request, "check_overlap", false)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+
+		integrityResult, err := comparator.CheckLayoutIntegrity(webLayout, viewportW, viewportH, ignoreList, ignoreRegions, checkOverlap)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Layout integrity mode input error: %v", err)), nil
 		}
@@ -1537,6 +1546,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			"issue_count":                 integrityResult.IssueCount,
 			"details":                     integrityResult.Details,
 			"ignored_count":               integrityResult.IgnoredCount,
+			"check_overlap":               checkOverlap,
 		}
 		// viewport_preset は実効ビューポートがプリセットと完全一致するときだけ
 		// エコーする (Issue #923)。viewport_width / viewport_height の上書きで

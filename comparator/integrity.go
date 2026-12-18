@@ -38,7 +38,9 @@ type LayoutIssueNode struct {
 	H float64 `json:"h"`
 }
 
-// LayoutIssue は検出した 1 件の崩れ。Type は viewport_overflow_x または parent_overflow。
+// LayoutIssue は検出した 1 件の崩れ。Type は viewport_overflow_x / parent_overflow / sibling_overlap。
+// sibling_overlap の OverflowPx は交差矩形の幅と高さの小さい方、Edge は空、
+// ChildEdge / LimitEdge は 0（辺に紐づかないため）。
 // Edge / OverflowPx は修正量を文字列パースなしで読めるよう数値で返す（Issue #578）。
 // Node は対象ノードの x/y/w/h（Issue #603）。ParentSelector は parent_overflow のときのみ。
 // ChildEdge / LimitEdge は「どの辺が」「何を超えたか」を座標で返す（Issue #848）。
@@ -125,8 +127,10 @@ func ViewportSizeForPreset(preset string) (w, h float64, err error) {
 }
 
 // CheckLayoutIntegrity は Web DOM の Bounding Box だけを見て、指定 CSS ビューポート
-// での横はみ出しと親ボックスからの逸脱を検出する（Figma 不要）。
-func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreList []string, ignoreRegions []Region) (*LayoutIntegrityResult, error) {
+// での横はみ出しと親ボックスからの逸脱を検出する（Figma 不要）。checkOverlap が true の
+// ときだけ、checkable ノードのうち祖先・子孫でないペアの矩形交差も sibling_overlap として
+// 検出する（既定 false では結果は不変）。
+func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreList []string, ignoreRegions []Region, checkOverlap bool) (*LayoutIntegrityResult, error) {
 	// layout_tree と同様、PowerShell 等が付ける UTF-8 BOM をパース前に除去する。
 	webJSON = strings.TrimPrefix(webJSON, "\uFEFF")
 
@@ -323,6 +327,10 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 		skippedUnresolved++
 	}
 
+	if checkOverlap {
+		issues = append(issues, siblingOverlaps(checkable, allWebNodes)...)
+	}
+
 	result.CheckedNodes = len(checkable)
 	result.ParentCheckedNodes = parentChecked
 	result.IssueCount = len(issues)
@@ -472,6 +480,48 @@ func parentOverflow(wn WebNode, bySelector map[string]*WebNode) []LayoutIssue {
 			Edge: h.side, OverflowPx: h.overflowPx, ChildEdge: h.childEdge, LimitEdge: h.parentEdge,
 			Node: layoutIssueNode(wn), ParentSelector: parent.Selector,
 		})
+	}
+	return out
+}
+
+// siblingOverlaps は checkable の全ペアのうち、祖先・子孫の関係にないものの矩形交差を
+// 幅・高さともに layoutSlopPx 超のとき sibling_overlap として返す。祖先判定は ignore 前の
+// 元リストの parent 参照（先勝ち）をたどる。
+func siblingOverlaps(checkable, all []WebNode) []LayoutIssue {
+	parentOf := make(map[string]string, len(all))
+	for _, wn := range all {
+		if _, ok := parentOf[wn.Selector]; !ok {
+			parentOf[wn.Selector] = wn.Parent
+		}
+	}
+	isAncestor := func(anc, sel string) bool {
+		visited := map[string]bool{sel: true}
+		for cur := parentOf[sel]; cur != "" && !visited[cur]; cur = parentOf[cur] {
+			if cur == anc {
+				return true
+			}
+			visited[cur] = true
+		}
+		return false
+	}
+
+	var out []LayoutIssue
+	for i, a := range checkable {
+		for _, b := range checkable[i+1:] {
+			iw := min(a.X+a.W, b.X+b.W) - max(a.X, b.X)
+			ih := min(a.Y+a.H, b.Y+b.H) - max(a.Y, b.Y)
+			if iw <= layoutSlopPx || ih <= layoutSlopPx {
+				continue
+			}
+			if isAncestor(a.Selector, b.Selector) || isAncestor(b.Selector, a.Selector) {
+				continue
+			}
+			detail := fmt.Sprintf("selector %q overlaps %q (intersection w=%.2f, h=%.2f)", a.Selector, b.Selector, iw, ih)
+			out = append(out, LayoutIssue{
+				Type: "sibling_overlap", Selector: a.Selector, Detail: detail,
+				OverflowPx: min(iw, ih), Node: layoutIssueNode(a),
+			})
+		}
 	}
 	return out
 }

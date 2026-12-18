@@ -188,7 +188,7 @@ func TestParseCLIArgsOmitsUnsetFlags(t *testing.T) {
 		"figma_layout", "web_layout",
 		"figma_layout_path", "web_layout_path",
 		"viewport_preset", "viewport_width", "viewport_height", "ignore_nodes",
-		"count_extra_web", "max_details", "max_diff_cells", "diff_on_mismatch", "diff_image_content",
+		"count_extra_web", "check_overlap", "max_details", "max_diff_cells", "diff_on_mismatch", "diff_image_content",
 	} {
 		if _, ok := got[key]; ok {
 			t.Errorf("unset flag %s should not be in args: %v", key, got)
@@ -285,6 +285,7 @@ func TestParseCLIArgsMapsViewportAndLayoutFlags(t *testing.T) {
 		"--viewport-height", "768",
 		"--ignore-nodes", ".ad-*,nav",
 		"--count-extra-web",
+		"--check-overlap",
 		"--max-details", "5",
 		"--diff-on-mismatch",
 	}, io.Discard, &stderr)
@@ -311,6 +312,9 @@ func TestParseCLIArgsMapsViewportAndLayoutFlags(t *testing.T) {
 	}
 	if got["count_extra_web"] != true {
 		t.Errorf("count_extra_web=%v", got["count_extra_web"])
+	}
+	if got["check_overlap"] != true {
+		t.Errorf("check_overlap=%v", got["check_overlap"])
 	}
 	if got["max_details"] != 5 {
 		t.Errorf("max_details=%v", got["max_details"])
