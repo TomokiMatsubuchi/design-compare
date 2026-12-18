@@ -1631,6 +1631,11 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		if integrityResult.ZeroGeometryWarning != "" {
 			responseMap["zero_geometry_warning"] = integrityResult.ZeroGeometryWarning
 		}
+		// 検査未実施（mismatch / skipped）で issue_count=0 のとき、合格と誤認させない理由。
+		// status / issue_count は変えない。非空時のみ返す。
+		if integrityResult.UncheckedReason != "" {
+			responseMap["unchecked_reason"] = integrityResult.UncheckedReason
+		}
 
 	default:
 		// 有効モードを列挙し、タイポ時にREADME等を見ずに1回のリトライで自己修復できるようにする

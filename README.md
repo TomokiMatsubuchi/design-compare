@@ -302,7 +302,8 @@ DOM からの抽出手順（`getBoundingClientRect()` + `window.scrollX` / `wind
 | `parsed_nodes` | number | 常時 | `ignore_nodes` / `ignore_region` 適用前の解析した Web ノード総数（0 件でも返る。`checked_nodes` と比較して全件検査されたか判定できる） |
 | `skipped_zero_geometry_nodes` | number | 常時 | `w`/`h` ≤ 0 のため検査しなかったノード数（0 のときも返る。`status` / `checked_nodes` は変えない。検査対象が残る場合は `details` の要約行直後にも件数を出す。全件ゼロのときは既存の 1 行メッセージのみ） |
 | `parent_checked_nodes` | number | 常時 | `parent` を解決して包含検査した件数。0 なら `parent_overflow` 未適用（`details` の要約行に注記。`layout_tree` の `absolute_mode_pairs` と同種） |
-| `issue_count` | number | 常時 | 検出した崩れ件数 |
+| `issue_count` | number | 常時 | 検出した崩れ件数。合格判定は `status`（`success` のみ合格）で行い、0 でも検査未実施（`status` が `mismatch` / `skipped`）なら不合格 |
+| `unchecked_reason` | string | 検査未実施のときのみ | `empty_web_layout`（`web_layout` が空）/ `no_non_zero_geometry`（残りが全てゼロ幾何）/ `all_nodes_ignored`（全件 ignore）。`status` / `issue_count` は変えない |
 | `check_overlap` | boolean | 常時 | 兄弟要素の重なり検査（`sibling_overlap`）を行ったか（未指定時は既定 `false`） |
 | `issues` | object[] | 崩れあり | 各件の `type` / `selector` / `detail` / `edge`（`left` / `right` / `top` / `bottom`）/ `overflow_px`（はみ出し量の正の px）/ `child_edge`（はみ出した子の辺の座標。左・上は負値もあり得る）/ `limit_edge`（超えた上限。`viewport_overflow_x` は viewport の該当辺で、`right` は `viewport_width`・`left` は `0`。`parent_overflow` は親の該当辺）/ `node`（対象ノードの `x` / `y` / `w` / `h`）。`overflow_px` は常に `child_edge` と `limit_edge` の差の絶対値。`parent_overflow` のときは `parent_selector` も付く。`max_details` > 0 のときは先頭からその件数までに切り詰め（`issue_count` は実件数のまま） |
 | `issues_omitted` | number | 切り詰め時のみ | `issues` から省略した件数（`max_details` > 0 かつ実件数が上限超のとき） |

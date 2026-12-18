@@ -9231,3 +9231,47 @@ func TestLayoutTreeAbsoluteTolerancePxHandler(t *testing.T) {
 		}
 	})
 }
+
+func TestLayoutIntegrity_UncheckedReason(t *testing.T) {
+	cases := []struct {
+		name       string
+		args       map[string]any
+		wantStatus string
+		wantReason string
+	}{
+		{"zero geometry only", map[string]any{"web_layout": `[{"selector":"#a","x":0,"y":0,"w":0,"h":0}]`}, "mismatch", "no_non_zero_geometry"},
+		{"empty web_layout", map[string]any{"web_layout": `[]`}, "mismatch", "empty_web_layout"},
+		{"all ignored", map[string]any{"web_layout": `[{"selector":"#a","x":0,"y":0,"w":10,"h":10}]`, "ignore_nodes": "#a"}, "skipped", "all_nodes_ignored"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.args["mode"] = "layout_integrity"
+			res, err := compareDesignHandler(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: tc.args}})
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			var result map[string]interface{}
+			json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+			if result["status"] != tc.wantStatus {
+				t.Errorf("status=%v want %s", result["status"], tc.wantStatus)
+			}
+			if result["issue_count"] != float64(0) {
+				t.Errorf("issue_count=%v want 0", result["issue_count"])
+			}
+			if result["unchecked_reason"] != tc.wantReason {
+				t.Errorf("unchecked_reason=%v want %s", result["unchecked_reason"], tc.wantReason)
+			}
+		})
+	}
+
+	t.Run("success has no reason", func(t *testing.T) {
+		res, _ := compareDesignHandler(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: map[string]any{
+			"mode": "layout_integrity", "web_layout": `[{"selector":"#a","x":0,"y":0,"w":10,"h":10}]`,
+		}}})
+		var result map[string]interface{}
+		json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+		if _, ok := result["unchecked_reason"]; ok || result["status"] != "success" {
+			t.Errorf("unexpected: %v", result)
+		}
+	})
+}

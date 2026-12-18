@@ -106,6 +106,9 @@ type LayoutIntegrityResult struct {
 	// ZeroGeometryWarning は ignore 後の Web ノードのうち過半数が明示的な w=0 または h=0 のとき
 	// 付ける誤用検出（status / issue_count は変えない。layout_tree の同名フィールドと同方針。Issue #498）。
 	ZeroGeometryWarning string `json:"zero_geometry_warning,omitempty"`
+	// UncheckedReason は検査対象が 1 件も無く issue_count=0 でも合格ではないときの機械可読な理由
+	// （empty_web_layout / no_non_zero_geometry / all_nodes_ignored）。status / issue_count は変えない。
+	UncheckedReason string `json:"unchecked_reason,omitempty"`
 }
 
 // layout_integrity は Web のみなので、警告文のキー列は selector 付き。
@@ -257,6 +260,7 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 		// 1) 入力が元から空 2) 元は非空で ignore により全件除外 3) 残りが全て幾何 0。
 		if totalNodes == 0 {
 			result.Status = "mismatch"
+			result.UncheckedReason = "empty_web_layout"
 			result.Details = []string{"Web layout node data is empty"}
 			return result, nil
 		}
@@ -264,11 +268,13 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 		// 除外と幾何欠落の混在はここに落とさず、下の mismatch で幾何欠落を主因とする（Issue #671）。
 		if len(wNodes) == 0 && ignoredCount > 0 {
 			result.Status = "skipped"
+			result.UncheckedReason = "all_nodes_ignored"
 			result.Details = []string{fmt.Sprintf("All Web nodes were excluded by ignore_nodes / ignore_region (%s); no comparison pairs left", ignoredNodesInTotalPhrase(ignoredCount))}
 			return result, nil
 		}
 		// 残りノードの幾何が全て 0（一部 ignore されていても「全件除外」と誤報しない）。
 		result.Status = "mismatch"
+		result.UncheckedReason = "no_non_zero_geometry"
 		detail := fmt.Sprintf("no Web nodes have non-zero geometry (%d nodes parsed); check the layout JSON keys are {\"selector\",\"x\",\"y\",\"w\",\"h\",\"parent\"}", totalNodes)
 		if ignoredCount > 0 {
 			detail += fmt.Sprintf(" (and %s by ignore_nodes / ignore_region)", ignoredNodesWerePhrase(ignoredCount))
