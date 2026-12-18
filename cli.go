@@ -46,6 +46,7 @@ var mcpParamToCLIFlag = map[string]string{
 	"viewport_height":       "--viewport-height",
 	"ignore_nodes":          "--ignore-nodes",
 	"count_extra_web":       "--count-extra-web",
+	"check_overlap":         "--check-overlap",
 	"max_details":           "--max-details",
 	"max_diff_cells":        "--max-diff-cells",
 	"max_matched_details":   "--max-matched-details",
@@ -445,6 +446,7 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	viewportHeight := fs.Float64("viewport-height", 0, "CSS viewport height for layout_integrity (maps to viewport_height)")
 	ignoreNodes := fs.String("ignore-nodes", "", "Comma-separated node ids/names/selectors to exclude, or a JSON array of strings (maps to ignore_nodes)")
 	countExtraWeb := fs.Bool("count-extra-web", false, "Count unmatched Web nodes in layout_tree match rate (maps to count_extra_web)")
+	checkOverlap := fs.Bool("check-overlap", false, "Report sibling_overlap issues in layout_integrity (maps to check_overlap)")
 	maxDetails := fs.Int("max-details", 0, "Max details lines for layout_tree and layout_integrity; 0 = unlimited (maps to max_details)")
 	maxDiffCells := fs.Int("max-diff-cells", 0, "Max diff_cells entries for perceptual; 0 = unlimited (maps to max_diff_cells)")
 	maxMatchedDetails := fs.Int("max-matched-details", 0, "Max 'Matched:' lines in layout_tree details; omitted = default 20, explicit 0 = unlimited (maps to max_matched_details)")
@@ -535,6 +537,8 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 			toolArgs["ignore_nodes"] = val
 		case "count-extra-web":
 			toolArgs["count_extra_web"] = *countExtraWeb
+		case "check-overlap":
+			toolArgs["check_overlap"] = *checkOverlap
 		case "max-details":
 			toolArgs["max_details"] = *maxDetails
 		case "max-diff-cells":
