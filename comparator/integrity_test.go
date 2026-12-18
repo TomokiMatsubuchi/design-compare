@@ -1542,3 +1542,18 @@ func TestCheckLayoutIntegrityOverlap(t *testing.T) {
 		}
 	})
 }
+
+func TestCheckLayoutIntegritySummaryStatesSlop(t *testing.T) {
+	web := `[{"selector":"#frame","x":0,"y":0,"w":768,"h":600},{"selector":"#a","x":566.5,"y":0,"w":202,"h":10,"parent":"#frame"}]`
+	res, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != "success" || res.IssueCount != 0 {
+		t.Fatalf("0.5px overflow must stay success, got %#v", res)
+	}
+	want := "Found 0 layout issues. Edges within 1.0 CSS px of a boundary are treated as sub-pixel rounding and are not reported."
+	if len(res.Details) == 0 || !strings.Contains(res.Details[0], want) {
+		t.Errorf("details[0] missing slop note: %v", res.Details)
+	}
+}
