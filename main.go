@@ -423,17 +423,17 @@ func resolveImagePair(request mcp.CallToolRequest, label string) (a, b []byte, e
 
 // inlineLayoutJSON は layout_tree / layout_integrity のインライン layout 引数を文字列にする。
 // MCP クライアントが JSON 配列を文字列化せず渡した場合は Marshal して
-// 従来の文字列入力と同じ経路へ載せる。未指定は空文字。
+// 従来の文字列入力と同じ経路へ載せる。未指定・null は空文字。
 // 単一オブジェクト（ネイティブ map / オブジェクト JSON 文字列）は配列しか
 // 受け付けないため明示エラーにする（{"nodes":[...]} のような API レスポンス全体と
 // 単一ノードの曖昧さを避け、下流の []json.RawMessage Unmarshal で Go 内部型名が
-// 漏れるのを防ぐ）。文字列・配列以外（数値・真偽・null 等）も明示エラー。
+// 漏れるのを防ぐ）。文字列・配列以外（数値・真偽等）も明示エラー。
 func inlineLayoutJSON(args map[string]any, key string) (string, error) {
 	if args == nil {
 		return "", nil
 	}
 	val, ok := args[key]
-	if !ok {
+	if !ok || val == nil {
 		return "", nil
 	}
 	switch v := val.(type) {
@@ -662,14 +662,14 @@ func validateModeParams(args map[string]any, mode string) error {
 	return nil
 }
 
-// floatArg は数値引数を読む。キー未指定なら def を返す。キーがあるのに
-// 数値へ変換できない値 ("" / "abc" / null 等) は mcp-go の GetFloat のように
+// floatArg は数値引数を読む。キー未指定または null なら def を返す。キーがあるのに
+// 数値へ変換できない値 ("" / "abc" 等) は mcp-go の GetFloat のように
 // デフォルトへ落とさずエラーにする。文字列の "98" 等は従来通り受け付ける。
 // NaN / Inf は parseIgnoreRegions と同様に拒否し、後段の JSON マーシャル失敗を防ぐ。
 func floatArg(request mcp.CallToolRequest, key string, def float64) (float64, error) {
 	args := request.GetArguments()
 	val, ok := args[key]
-	if !ok {
+	if !ok || val == nil {
 		return def, nil
 	}
 	var f float64
@@ -698,12 +698,12 @@ func floatArg(request mcp.CallToolRequest, key string, def float64) (float64, er
 // 64bit で 2^63 に丸まり 1 ずれる)。
 const intLimit = float64(uint(1) << (strconv.IntSize - 1))
 
-// intArg は整数引数を読む。キー未指定なら def、変換不能ならエラー。
+// intArg は整数引数を読む。キー未指定または null なら def、変換不能ならエラー。
 // float64 の NaN / Inf も floatArg と同様に拒否し、int の範囲外の float64 も拒否する。
 func intArg(request mcp.CallToolRequest, key string, def int) (int, error) {
 	args := request.GetArguments()
 	val, ok := args[key]
-	if !ok {
+	if !ok || val == nil {
 		return def, nil
 	}
 	switch v := val.(type) {
@@ -732,12 +732,12 @@ func intArg(request mcp.CallToolRequest, key string, def int) (int, error) {
 	return 0, fmt.Errorf("argument '%s' must be an integer", key)
 }
 
-// boolArg は真偽引数を読む。キー未指定なら def、変換不能ならエラー。
+// boolArg は真偽引数を読む。キー未指定または null なら def、変換不能ならエラー。
 // 文字列の "true"/"false" と、GetBool と同様の 0/1 数値も受け付ける。
 func boolArg(request mcp.CallToolRequest, key string, def bool) (bool, error) {
 	args := request.GetArguments()
 	val, ok := args[key]
-	if !ok {
+	if !ok || val == nil {
 		return def, nil
 	}
 	switch v := val.(type) {
@@ -755,13 +755,13 @@ func boolArg(request mcp.CallToolRequest, key string, def bool) (bool, error) {
 	return false, fmt.Errorf("argument '%s' must be a boolean", key)
 }
 
-// stringArg は文字列引数を読む。キー未指定なら def を返す。キーがあるのに
+// stringArg は文字列引数を読む。キー未指定または null なら def を返す。キーがあるのに
 // 文字列でない値は mcp-go の GetString のように空文字へ落とさずエラーにする
 // (指定済みなのに "… is required" と読める誤解を防ぐ。Issue #420)。
 func stringArg(request mcp.CallToolRequest, key string, def string) (string, error) {
 	args := request.GetArguments()
 	val, ok := args[key]
-	if !ok {
+	if !ok || val == nil {
 		return def, nil
 	}
 	s, ok := val.(string)
@@ -787,13 +787,13 @@ func splitSeparated(s, sep string) []string {
 }
 
 // stringListPartsArg は文字列または文字列配列の引数を要素リストにする。
-// 第2戻り値は配列形式かどうか。キー未指定は (nil, false, nil)。
-// 数値・真偽・オブジェクト・null・非文字列要素の配列は明示エラー
+// 第2戻り値は配列形式かどうか。キー未指定・null は (nil, false, nil)。
+// 数値・真偽・オブジェクト・非文字列要素の配列は明示エラー
 // (GetString のように黙って空へ落とさない。Issue #420 / #487)。
 func stringListPartsArg(request mcp.CallToolRequest, key string) ([]string, bool, error) {
 	args := request.GetArguments()
 	val, ok := args[key]
-	if !ok {
+	if !ok || val == nil {
 		return nil, false, nil
 	}
 	switch v := val.(type) {

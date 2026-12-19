@@ -7874,6 +7874,42 @@ func TestTypedArgHelpers(t *testing.T) {
 		}
 	})
 
+	t.Run("null is treated as unspecified", func(t *testing.T) {
+		req := reqWithArgs(map[string]any{
+			"threshold":       nil,
+			"max_details":     nil,
+			"generate_diff":   nil,
+			"viewport_preset": nil,
+			"ignore_nodes":    nil,
+			"ignore_region":   nil,
+			"web_layout":      nil,
+		})
+		if v, err := floatArg(req, "threshold", 0.15); err != nil || v != 0.15 {
+			t.Errorf("floatArg null: got %v, %v", v, err)
+		}
+		if v, err := intArg(req, "max_details", 20); err != nil || v != 20 {
+			t.Errorf("intArg null: got %v, %v", v, err)
+		}
+		if v, err := boolArg(req, "generate_diff", true); err != nil || v != true {
+			t.Errorf("boolArg null: got %v, %v", v, err)
+		}
+		if v, err := stringArg(req, "viewport_preset", "def"); err != nil || v != "def" {
+			t.Errorf("stringArg null: got %v, %v", v, err)
+		}
+		if v, err := stringListArg(req, "ignore_nodes", ","); err != nil || v != nil {
+			t.Errorf("stringListArg null: got %v, %v", v, err)
+		}
+		if v, err := ignoreRegionArg(req); err != nil || v != "" {
+			t.Errorf("ignoreRegionArg null: got %v, %v", v, err)
+		}
+		if v, err := inlineLayoutJSON(req.GetArguments(), "web_layout"); err != nil || v != "" {
+			t.Errorf("inlineLayoutJSON null: got %v, %v", v, err)
+		}
+		if _, err := intArg(reqWithArgs(map[string]any{"max_details": true}), "max_details", 20); err == nil {
+			t.Error("intArg bool should still error")
+		}
+	})
+
 	t.Run("numeric strings are accepted", func(t *testing.T) {
 		req := reqWithArgs(map[string]any{
 			"threshold":       " 98 ",
@@ -7896,7 +7932,7 @@ func TestTypedArgHelpers(t *testing.T) {
 		if v, err := stringArg(reqOK, "viewport_preset", ""); err != nil || v != "ipad_landscape" {
 			t.Errorf("stringArg string: got %v, %v", v, err)
 		}
-		for _, val := range []any{123, []any{"ipad_landscape"}, nil, true} {
+		for _, val := range []any{123, []any{"ipad_landscape"}, true} {
 			req := reqWithArgs(map[string]any{"viewport_preset": val})
 			if _, err := stringArg(req, "viewport_preset", ""); err == nil {
 				t.Errorf("expected error for viewport_preset=%#v", val)
@@ -7965,7 +8001,7 @@ func TestTypedArgHelpers(t *testing.T) {
 	})
 
 	t.Run("stringListArg rejects non-string / non-string-array", func(t *testing.T) {
-		for _, val := range []any{123, nil, true, map[string]any{"a": 1}, []any{"nav", 1}} {
+		for _, val := range []any{123, true, map[string]any{"a": 1}, []any{"nav", 1}} {
 			req := reqWithArgs(map[string]any{"ignore_nodes": val})
 			if _, err := stringListArg(req, "ignore_nodes", ","); err == nil {
 				t.Errorf("expected error for ignore_nodes=%#v", val)
@@ -7989,7 +8025,7 @@ func TestTypedArgHelpers(t *testing.T) {
 	})
 
 	t.Run("ignoreRegionArg rejects non-string / non-string-array", func(t *testing.T) {
-		for _, val := range []any{123, nil, true, []any{"0,0,10,10", 1}} {
+		for _, val := range []any{123, true, []any{"0,0,10,10", 1}} {
 			req := reqWithArgs(map[string]any{"ignore_region": val})
 			if _, err := ignoreRegionArg(req); err == nil {
 				t.Errorf("expected error for ignore_region=%#v", val)
@@ -8006,7 +8042,6 @@ func TestTypedArgHelpers(t *testing.T) {
 		}{
 			{"threshold", ""},
 			{"threshold", "abc"},
-			{"threshold", nil},
 			{"max_diff_pixels", "abc"},
 			{"max_diff_pixels", -0.5},
 			{"max_diff_pixels", 2.9},
