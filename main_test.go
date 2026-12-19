@@ -1605,15 +1605,15 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		if !ok {
 			t.Fatalf("Expected details array, got %v", resultCap["details"])
 		}
-		if len(detailsCap) != 3 {
-			t.Fatalf("Expected 2 kept details + omit line, got %d: %v", len(detailsCap), detailsCap)
+		if len(detailsCap) != 4 {
+			t.Fatalf("Expected summary + 2 kept details + omit line, got %d: %v", len(detailsCap), detailsCap)
 		}
 		summary, _ := detailsCap[0].(string)
 		if !strings.Contains(summary, "Matched 3 out of 3 layout nodes (required pass rate: 98.00%)") {
 			t.Errorf("Expected summary line with pass rate first, got %v", detailsCap[0])
 		}
 		omit, _ := detailsCap[len(detailsCap)-1].(string)
-		if omit != "... and 3 more details omitted (max_details=2)" {
+		if omit != "... and 2 more details omitted (max_details=2)" {
 			t.Errorf("Expected omit line, got %q", omit)
 		}
 	})

@@ -254,13 +254,13 @@ func TestLayoutTree_AbsoluteModePairs(t *testing.T) {
 		}
 
 		limited := LimitLayoutTreeDetails(result.Details, 2)
-		if len(limited) != 3 {
-			t.Fatalf("Expected 2 kept details + omit line, got %v", limited)
+		if len(limited) != 4 {
+			t.Fatalf("Expected summary + 2 kept details + omit line, got %v", limited)
 		}
 		if limited[1] != result.Details[1] {
 			t.Errorf("Expected max_details=2 to keep the mismatch detail, got %v", limited)
 		}
-		if want := "... and 3 more details omitted (max_details=2)"; limited[2] != want {
+		if want := "... and 2 more details omitted (max_details=2)"; limited[3] != want {
 			t.Errorf("Expected omit line %q, got %v", want, limited)
 		}
 	})
@@ -2301,8 +2301,8 @@ func TestLimitLayoutTreeDetails(t *testing.T) {
 
 	t.Run("max_details_2_truncates_and_omits", func(t *testing.T) {
 		got := LimitLayoutTreeDetails(details, 2)
-		if len(got) != 3 {
-			t.Fatalf("expected 2 kept + omit line, got %d: %v", len(got), got)
+		if len(got) != 4 {
+			t.Fatalf("expected summary + 2 kept + omit line, got %d: %v", len(got), got)
 		}
 		if got[0] != details[0] {
 			t.Errorf("expected summary first, got %q", got[0])
@@ -2310,9 +2310,27 @@ func TestLimitLayoutTreeDetails(t *testing.T) {
 		if got[1] != details[1] {
 			t.Errorf("expected first pair kept, got %q", got[1])
 		}
-		wantOmit := "... and 2 more details omitted (max_details=2)"
-		if got[2] != wantOmit {
-			t.Errorf("expected omit line %q, got %q", wantOmit, got[2])
+		if got[2] != details[2] {
+			t.Errorf("expected second pair kept, got %q", got[2])
+		}
+		wantOmit := "... and 1 more details omitted (max_details=2)"
+		if got[3] != wantOmit {
+			t.Errorf("expected omit line %q, got %q", wantOmit, got[3])
+		}
+	})
+
+	t.Run("max_details_1_keeps_summary_and_one_detail", func(t *testing.T) {
+		got := LimitLayoutTreeDetails(details, 1)
+		want := []string{details[0], details[1], "... and 2 more details omitted (max_details=1)"}
+		if !stringSlicesEqual(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	})
+
+	t.Run("within_limit_keeps_all", func(t *testing.T) {
+		got := LimitLayoutTreeDetails(details, 3)
+		if !stringSlicesEqual(got, details) {
+			t.Errorf("got %v, want %v", got, details)
 		}
 	})
 
