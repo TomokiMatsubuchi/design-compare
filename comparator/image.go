@@ -841,7 +841,24 @@ func resizeTo16x16Gray(img image.Image) []byte {
 
 			for py := startY; py < endY; py++ {
 				for px := startX; px < endX; px++ {
-					r, g, b := compositeOnWhite(img.At(px, py))
+					var r, g, b uint32
+					switch src := img.(type) {
+					case *image.RGBA:
+						i := src.PixOffset(px, py)
+						a := uint32(src.Pix[i+3]) * 0x101
+						r = uint32(src.Pix[i])*0x101 + 0xffff - a
+						g = uint32(src.Pix[i+1])*0x101 + 0xffff - a
+						b = uint32(src.Pix[i+2])*0x101 + 0xffff - a
+					case *image.NRGBA:
+						i := src.PixOffset(px, py)
+						a8 := uint32(src.Pix[i+3])
+						a := a8 * 0x101
+						r = uint32(src.Pix[i])*0x101*a8/0xff + 0xffff - a
+						g = uint32(src.Pix[i+1])*0x101*a8/0xff + 0xffff - a
+						b = uint32(src.Pix[i+2])*0x101*a8/0xff + 0xffff - a
+					default:
+						r, g, b = compositeOnWhite(img.At(px, py))
+					}
 					sumR += r >> 8
 					sumG += g >> 8
 					sumB += b >> 8
