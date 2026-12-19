@@ -1448,3 +1448,61 @@ func TestLimitDiffCells(t *testing.T) {
 		}
 	})
 }
+
+func fastPathTestImages(w, h int) (*image.RGBA, *image.NRGBA, *image.Gray) {
+	rgba := image.NewRGBA(image.Rect(0, 0, w, h))
+	nrgba := image.NewNRGBA(image.Rect(0, 0, w, h))
+	gray := image.NewGray(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			v := uint8((x*7 + y*13) % 256)
+			nrgba.SetNRGBA(x, y, color.NRGBA{v, v, v, 255})
+			rgba.SetRGBA(x, y, color.RGBA{v, v, v, 255})
+			gray.SetGray(x, y, color.Gray{v})
+		}
+	}
+	return rgba, nrgba, gray
+}
+
+func TestResizeTo16x16GrayFastPathsMatchGeneric(t *testing.T) {
+	rgba, nrgba, gray := fastPathTestImages(100, 77)
+	want := resizeTo16x16Gray(gray)
+	if got := resizeTo16x16Gray(rgba); !bytes.Equal(got, want) {
+		t.Errorf("RGBA gray differs from Gray: %v vs %v", got, want)
+	}
+	if got := resizeTo16x16Gray(nrgba); !bytes.Equal(got, want) {
+		t.Errorf("NRGBA gray differs from Gray: %v vs %v", got, want)
+	}
+}
+
+func TestResizeTo16x16GrayFastPathsMatchAtWithAlpha(t *testing.T) {
+	w, h := 50, 40
+	rgba := image.NewRGBA(image.Rect(3, 5, 3+w, 5+h))
+	nrgba := image.NewNRGBA(image.Rect(3, 5, 3+w, 5+h))
+	for y := 5; y < 5+h; y++ {
+		for x := 3; x < 3+w; x++ {
+			c := color.NRGBA{uint8(x * 11), uint8(y * 17), uint8(x * y), uint8((x*5 + y*3) % 256)}
+			nrgba.SetNRGBA(x, y, c)
+			rgba.Set(x, y, c)
+		}
+	}
+	// *image.RGBA を At 経路のみの型で包んで従来経路の値を得る。
+	type atOnly struct{ image.Image }
+	if got, want := resizeTo16x16Gray(rgba), resizeTo16x16Gray(atOnly{rgba}); !bytes.Equal(got, want) {
+		t.Errorf("RGBA fast path differs from At path")
+	}
+	if got, want := resizeTo16x16Gray(nrgba), resizeTo16x16Gray(atOnly{nrgba}); !bytes.Equal(got, want) {
+		t.Errorf("NRGBA fast path differs from At path")
+	}
+}
+
+func BenchmarkResizeTo16x16Gray(b *testing.B) {
+	rgba, nrgba, gray := fastPathTestImages(2000, 2000)
+	for name, img := range map[string]image.Image{"RGBA": rgba, "NRGBA": nrgba, "Gray": gray} {
+		b.Run(name, func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				resizeTo16x16Gray(img)
+			}
+		})
+	}
+}
