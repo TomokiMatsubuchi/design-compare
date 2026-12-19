@@ -54,6 +54,19 @@ var mcpParamToCLIFlag = map[string]string{
 	"diff_image_content":    "--diff-image-content",
 }
 
+// mcpPathParamReplacer は入力系 MCP パラメータ名を CLI フラグ名へ置換する。
+// figma_layout が figma_layout_path の一部に誤一致しないよう、長い名前を先に並べる。
+var mcpPathParamReplacer = strings.NewReplacer(
+	"figma_layout_path", "--figma-layout-file",
+	"web_layout_path", "--web-layout-file",
+	"image_path_a", "--image-a",
+	"image_path_b", "--image-b",
+	"image_a_base64", "--image-a-base64",
+	"image_b_base64", "--image-b-base64",
+	"figma_layout", "--figma-layout",
+	"web_layout", "--web-layout",
+)
+
 const (
 	exitSuccess  = 0
 	exitError    = 1
@@ -120,6 +133,7 @@ func runCLIWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	if res.IsError {
 		// stdout を JSON としてパースする呼び出し側に非 JSON テキストが混入するのを
 		// 防ぐため、エラー本文は stderr へ出す (終了コード 1 で検知できる)。
+		text = mcpPathParamReplacer.Replace(text)
 		fmt.Fprintln(stderr, text)
 		writeCLIParamHints(stderr, text)
 		return exitError

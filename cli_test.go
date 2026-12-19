@@ -655,7 +655,7 @@ func TestRunCLILayoutInlineAndFileConflict(t *testing.T) {
 		t.Errorf("stdout must stay empty on error, got %s", stdout.String())
 	}
 	errOut := stderr.String()
-	if !strings.Contains(errOut, "only one of figma_layout and figma_layout_path can be specified") {
+	if !strings.Contains(errOut, "only one of --figma-layout and --figma-layout-file can be specified") {
 		t.Errorf("expected mutual-exclusion error, got %q", errOut)
 	}
 }
@@ -1678,4 +1678,38 @@ func TestResolveStdinFlagsLimits(t *testing.T) {
 			t.Errorf("error: got %q want %q", err.Error(), want)
 		}
 	})
+}
+
+// TestRunCLIErrorBodyUsesCLIFlagNames はハンドラのエラー本文に出る MCP の入力
+// パラメータ名が、stderr では CLI フラグ名へ置換されることを固定する。
+func TestRunCLIErrorBodyUsesCLIFlagNames(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := runCLIWithIO([]string{
+		"--mode", "strict",
+		"--image-a", "testdata/webp-vp8.webp",
+		"--image-b", "/nope.png",
+	}, strings.NewReader(""), &stdout, &stderr)
+	if code != exitError {
+		t.Fatalf("expected exit 1, got %d stderr=%s", code, stderr.String())
+	}
+	errOut := stderr.String()
+	if !strings.Contains(errOut, "failed to read --image-b:") {
+		t.Errorf("expected --image-b in error body, got %q", errOut)
+	}
+	if strings.Contains(errOut, "image_path_b") {
+		t.Errorf("MCP param name must not remain, got %q", errOut)
+	}
+}
+
+func TestMCPPathParamReplacer(t *testing.T) {
+	for in, want := range map[string]string{
+		"figma_layout_path and figma_layout": "--figma-layout-file and --figma-layout",
+		"web_layout_path and web_layout":     "--web-layout-file and --web-layout",
+		"image_path_a or image_a_base64":     "--image-a or --image-a-base64",
+		"image_path_b or image_b_base64":     "--image-b or --image-b-base64",
+	} {
+		if got := mcpPathParamReplacer.Replace(in); got != want {
+			t.Errorf("Replace(%q)=%q, want %q", in, got, want)
+		}
+	}
 }
