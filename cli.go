@@ -612,6 +612,10 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 		fs.Usage()
 		return nil, opts, fmt.Errorf("--mode is required (valid modes: layout_tree, perceptual, strict, layout_integrity); see --help")
 	}
+	if m, _ := toolArgs["mode"].(string); m == "" {
+		fs.Usage()
+		return nil, opts, fmt.Errorf("--mode is empty (valid modes: layout_tree, perceptual, strict, layout_integrity); see --help")
+	}
 	return toolArgs, opts, nil
 }
 

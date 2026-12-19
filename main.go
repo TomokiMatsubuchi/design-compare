@@ -888,6 +888,9 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("invalid mode parameter: %v", err)), nil
 	}
+	if mode == "" {
+		return mcp.NewToolResultError("mode is empty (valid modes: layout_tree, perceptual, strict, layout_integrity); see --help"), nil
+	}
 
 	// モード非対応パラメータの検証: 当該モードで効果を持たないパラメータ
 	// (例: perceptual への ignore_nodes、layout_tree への min_match) は

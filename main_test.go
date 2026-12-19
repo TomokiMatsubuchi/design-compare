@@ -9341,3 +9341,25 @@ func TestLayoutIntegrity_UncheckedReason(t *testing.T) {
 		}
 	})
 }
+
+func TestCompareDesignHandlerEmptyMode(t *testing.T) {
+	req := mcp.CallToolRequest{
+		Params: mcp.CallToolParams{
+			Arguments: map[string]any{"mode": ""},
+		},
+	}
+	res, err := compareDesignHandler(context.Background(), req)
+	if err != nil {
+		t.Fatalf("handler failed: %v", err)
+	}
+	if !res.IsError {
+		t.Fatal("expected error for empty mode")
+	}
+	got := res.Content[0].(mcp.TextContent).Text
+	if !strings.Contains(got, "mode is empty") || !strings.Contains(got, "layout_integrity") {
+		t.Errorf("expected empty mode guidance listing valid modes, got %q", got)
+	}
+	if strings.Contains(got, "Unknown") {
+		t.Errorf("empty mode must not be reported as Unknown, got %q", got)
+	}
+}
