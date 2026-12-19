@@ -135,11 +135,12 @@ For each meaningful interactive state, re-run the capture → compare cycle:
 1. **Trigger the interaction** with your browser tools (e.g. `chrome-devtools-mcp` / `playwright-cli`): scroll the page/containers to top, middle, and bottom, and click buttons or controls that change the view (modals, dropdowns, accordions, tabs, drawers, sticky headers, etc.).
 2. **Re-capture** the resulting screenshot and DOM bounding boxes for that post-interaction state.
 3. **Re-compare** against the matching Figma state using `compare_design`:
-    *   Use `layout_tree` to confirm elements keep their correct hierarchy and alignment (nothing overlaps, shifts unexpectedly, or escapes its container) after the interaction.
-    *   Use `perceptual` or `strict` when a Figma mock exists for that specific state (e.g. an "open modal" or "scrolled" frame) to verify the visuals still match.
-4. **Watch for breakage signals**: sudden large drops in `match_rate`, nodes appearing far outside the parent's bounding box, or diff regions concentrated around the elements you just interacted with usually indicate a broken interaction state.
+    *   **States that have a Figma frame** (modal, dropdown, tab, drawer, etc.): use `layout_tree` to confirm elements keep their correct hierarchy and alignment, and `perceptual` or `strict` to verify the visuals still match.
+    *   **Scroll states** (usually no Figma frame for the scrolled position): do not use the `layout_tree` `match_rate` as a pass condition. Run `layout_integrity` (Figma-free) at the scrolled position to confirm there is no horizontal overflow or parent overflow. Page coordinates of `fixed` / `sticky` elements change with the scroll offset, so against an unscrolled Figma frame a correct implementation reports a false mismatch (e.g. a fixed header at y=0 in Figma appears at y=`scrollY` after scrolling, giving `dy: -<scrollY>`).
+    *   Use `layout_tree` on a scroll state only when a Figma frame for that exact scrolled state exists.
+4. **Watch for breakage signals**: sudden large drops in `match_rate` (Figma-frame states only), nodes appearing far outside the parent's bounding box, or diff regions concentrated around the elements you just interacted with usually indicate a broken interaction state.
 
-If any interaction state fails the threshold, fix the CSS/HTML (e.g. overflow handling, z-index, sticky/fixed positioning, responsive breakpoints) and re-run this step until every state passes.
+If a state that has a Figma frame fails the threshold, or a scroll state fails `layout_integrity`, fix the CSS/HTML (e.g. overflow handling, z-index, sticky/fixed positioning, responsive breakpoints) and re-run this step until those states pass. Do not edit CSS to chase a `layout_tree` mismatch that comes only from `fixed` / `sticky` elements in a scroll state.
 
 ### Step 5: Verify iPad / Tablet Layout Integrity (Web DOM only — no Figma)
 
