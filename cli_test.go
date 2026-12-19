@@ -1713,3 +1713,23 @@ func TestMCPPathParamReplacer(t *testing.T) {
 		}
 	}
 }
+
+func TestParseCLIArgsRejectsEmptyMode(t *testing.T) {
+	for _, args := range [][]string{{"--mode="}, {"--mode", ""}} {
+		var stderr bytes.Buffer
+		_, _, err := parseCLIArgs(args, io.Discard, &stderr)
+		if err == nil {
+			t.Fatalf("%q: expected error for empty --mode", args)
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, "--mode is empty") {
+			t.Errorf("%q: error should say --mode is empty, got %q", args, msg)
+		}
+		if strings.Contains(msg, "Unknown") {
+			t.Errorf("%q: error must not say Unknown, got %q", args, msg)
+		}
+		if !strings.Contains(stderr.String(), "Usage:") {
+			t.Errorf("%q: stderr should contain Usage, got %q", args, stderr.String())
+		}
+	}
+}
