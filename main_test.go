@@ -1763,6 +1763,50 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			if !ok || len(nodesCap) != 2 {
 				t.Fatalf("Expected 2 mismatched_nodes with max_details=2, got %v", resultCap["mismatched_nodes"])
 			}
+			if got := resultCap["mismatched_nodes_omitted"]; got != float64(2) {
+				t.Errorf("mismatched_nodes_omitted=%v, want 2", got)
+			}
+			if _, ok := resultAll["mismatched_nodes_omitted"]; ok {
+				t.Errorf("mismatched_nodes_omitted should be absent without cap, got %v", resultAll["mismatched_nodes_omitted"])
+			}
+		})
+
+		t.Run("mismatched_nodes_omitted_differs_from_pairs", func(t *testing.T) {
+			// Figma 4 / Web 3: 3 件が tolerance 超過、1 件が候補枯渇 → pairs 4 件・nodes 3 件
+			figmaLayout := `[
+				{"id": "1", "name": "a", "x": 0, "y": 0, "w": 100, "h": 40},
+				{"id": "2", "name": "b", "x": 0, "y": 50, "w": 100, "h": 40},
+				{"id": "3", "name": "c", "x": 0, "y": 100, "w": 100, "h": 40},
+				{"id": "4", "name": "d", "x": 0, "y": 150, "w": 100, "h": 40}
+			]`
+			webLayout := `[
+				{"selector": "#a", "x": 80, "y": 0, "w": 100, "h": 40},
+				{"selector": "#b", "x": 80, "y": 50, "w": 100, "h": 40},
+				{"selector": "#c", "x": 80, "y": 100, "w": 100, "h": 40}
+			]`
+			req := mcp.CallToolRequest{
+				Params: mcp.CallToolParams{
+					Arguments: map[string]any{
+						"mode":         "layout_tree",
+						"figma_layout": figmaLayout,
+						"web_layout":   webLayout,
+						"threshold":    0.01,
+						"max_details":  2.0,
+					},
+				},
+			}
+			res, err := compareDesignHandler(context.Background(), req)
+			if err != nil {
+				t.Fatalf("handler failed: %v", err)
+			}
+			var result map[string]interface{}
+			json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+			if got := result["mismatched_pairs_omitted"]; got != float64(2) {
+				t.Errorf("mismatched_pairs_omitted=%v, want 2", got)
+			}
+			if got := result["mismatched_nodes_omitted"]; got != float64(1) {
+				t.Errorf("mismatched_nodes_omitted=%v, want 1", got)
+			}
 		})
 
 		t.Run("extra_web_nodes", func(t *testing.T) {

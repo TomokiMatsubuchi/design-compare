@@ -2449,9 +2449,12 @@ func TestLimitLayoutTreeStructured(t *testing.T) {
 
 	t.Run("max_details_2_truncates_arrays_and_reports_omitted", func(t *testing.T) {
 		result := newResult()
-		pairsOmitted, extraOmitted := LimitLayoutTreeStructured(result, 2)
+		pairsOmitted, nodesOmitted, extraOmitted := LimitLayoutTreeStructured(result, 2)
 		if pairsOmitted != 2 {
 			t.Errorf("pairsOmitted=%d, want 2", pairsOmitted)
+		}
+		if nodesOmitted != 1 {
+			t.Errorf("nodesOmitted=%d, want 1 (differs from pairsOmitted)", nodesOmitted)
 		}
 		if extraOmitted != 1 {
 			t.Errorf("extraOmitted=%d, want 1", extraOmitted)
@@ -2476,9 +2479,9 @@ func TestLimitLayoutTreeStructured(t *testing.T) {
 
 	t.Run("unspecified_or_zero_keeps_all", func(t *testing.T) {
 		result := newResult()
-		pairsOmitted, extraOmitted := LimitLayoutTreeStructured(result, 0)
-		if pairsOmitted != 0 || extraOmitted != 0 {
-			t.Errorf("omitted should be 0, got pairs=%d extra=%d", pairsOmitted, extraOmitted)
+		pairsOmitted, nodesOmitted, extraOmitted := LimitLayoutTreeStructured(result, 0)
+		if pairsOmitted != 0 || nodesOmitted != 0 || extraOmitted != 0 {
+			t.Errorf("omitted should be 0, got pairs=%d nodes=%d extra=%d", pairsOmitted, nodesOmitted, extraOmitted)
 		}
 		if len(result.MismatchedPairs) != 4 || len(result.MismatchedNodes) != 3 || len(result.ExtraWebNodes) != 3 {
 			t.Fatalf("expected no truncation, got pairs=%d nodes=%d extra=%d",

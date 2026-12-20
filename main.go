@@ -130,7 +130,7 @@ func newCompareDesignTool() mcp.Tool {
 		),
 		mcp.WithInteger("max_details",
 			mcp.Min(0),
-			mcp.Description("For 'layout_tree' and 'layout_integrity' modes: maximum number of detail lines to return (default 0 = unlimited). When greater than 0, the leading lines (summary first) are kept up to this count and a final omit line is appended ('... and N more details omitted'). In 'layout_tree', mismatched_pairs / mismatched_nodes / extra_web_nodes are also truncated to the same cap with mismatched_pairs_omitted / extra_web_nodes_omitted reporting how many were dropped (ignored_nodes is not truncated so it stays aligned with ignored_count). Useful to keep large layout comparisons from flooding the MCP client context. In 'layout_integrity', 'details' and 'issues' are truncated to the same cap with issues_omitted reporting how many issues were dropped; 'issue_count' stays the full count so pass/fail and total size remain visible."),
+			mcp.Description("For 'layout_tree' and 'layout_integrity' modes: maximum number of detail lines to return (default 0 = unlimited). When greater than 0, the leading lines (summary first) are kept up to this count and a final omit line is appended ('... and N more details omitted'). In 'layout_tree', mismatched_pairs / mismatched_nodes / extra_web_nodes are also truncated to the same cap with mismatched_pairs_omitted / mismatched_nodes_omitted / extra_web_nodes_omitted reporting how many were dropped (ignored_nodes is not truncated so it stays aligned with ignored_count). Useful to keep large layout comparisons from flooding the MCP client context. In 'layout_integrity', 'details' and 'issues' are truncated to the same cap with issues_omitted reporting how many issues were dropped; 'issue_count' stays the full count so pass/fail and total size remain visible."),
 		),
 		mcp.WithInteger("max_diff_cells",
 			mcp.Min(0),
@@ -1030,7 +1030,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		treeResult.Details = comparator.LimitLayoutTreeDetails(treeResult.Details, maxDetails)
 		// mismatched_pairs / mismatched_nodes / extra_web_nodes も同じ max_details に切り詰める。
 		// ignored_nodes は ignored_count と件数が一致する契約のため対象外 (Issue #570)。
-		pairsOmitted, extraOmitted := comparator.LimitLayoutTreeStructured(treeResult, maxDetails)
+		pairsOmitted, nodesOmitted, extraOmitted := comparator.LimitLayoutTreeStructured(treeResult, maxDetails)
 
 		// 実効パラメータと除外件数を応答に含め、どの閾値で判定されたかを検証可能にする
 		responseMap = map[string]interface{}{
@@ -1080,6 +1080,9 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		// tolerance 超過の不一致ペアを、details と同じ数値で構造化して返す（0件時は省略）。
 		if len(treeResult.MismatchedNodes) > 0 {
 			responseMap["mismatched_nodes"] = treeResult.MismatchedNodes
+		}
+		if nodesOmitted > 0 {
+			responseMap["mismatched_nodes_omitted"] = nodesOmitted
 		}
 		// 不一致 2 分岐（tolerance 超過 / Web 候補枯渇）を reason 付きで返す（0件時は省略）。
 		if len(treeResult.MismatchedPairs) > 0 {
