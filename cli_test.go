@@ -1752,3 +1752,20 @@ func TestParseCLIArgsRejectsRepeatedIgnoreFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestParseCLIArgsRejectsEmptyStringFlag(t *testing.T) {
+	for _, flagName := range []string{
+		"--image-a", "--image-b", "--image-a-base64", "--image-b-base64",
+		"--figma-layout", "--web-layout", "--figma-layout-file", "--web-layout-file",
+		"--ignore-region", "--ignore-nodes", "--viewport-preset",
+	} {
+		var stderr bytes.Buffer
+		_, _, err := parseCLIArgs([]string{"--mode", "strict", flagName, ""}, io.Discard, &stderr)
+		if err == nil {
+			t.Fatalf("%s: expected error for empty value", flagName)
+		}
+		if !strings.Contains(err.Error(), flagName) || !strings.Contains(err.Error(), "empty") {
+			t.Errorf("%s: error should name the flag and mention empty, got %q", flagName, err.Error())
+		}
+	}
+}

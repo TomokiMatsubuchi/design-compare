@@ -516,7 +516,21 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	toolArgs := make(map[string]any)
 	// fs.Visit のコールバックはエラーを返せないので、値の解釈エラーは変数に預けて後段で返す。
 	var ignoreNodesErr error
+	var emptyFlagErr error
 	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "image-a", "image-b", "image-a-base64", "image-b-base64",
+			"figma-layout", "web-layout", "figma-layout-file", "web-layout-file",
+			"ignore-region", "ignore-nodes", "viewport-preset":
+			// 未設定のシェル変数展開などで空文字が渡ると、後段で「入力が必須」と
+			// 読めるエラーになるため、ここで値が空だと明示する。
+			if f.Value.String() == "" {
+				if emptyFlagErr == nil {
+					emptyFlagErr = fmt.Errorf("--%s requires a non-empty value (got an empty string; check the shell variable is set)", f.Name)
+				}
+				return
+			}
+		}
 		switch f.Name {
 		case "mode":
 			toolArgs["mode"] = *mode
@@ -588,6 +602,10 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 			// 終了コードへの反映は runCLIWithIO が opts 経由で行う。
 		}
 	})
+	if emptyFlagErr != nil {
+		fs.Usage()
+		return nil, cliOptions{}, emptyFlagErr
+	}
 	if ignoreNodesErr != nil {
 		fs.Usage()
 		return nil, cliOptions{}, ignoreNodesErr
