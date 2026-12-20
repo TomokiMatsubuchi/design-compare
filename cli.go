@@ -454,12 +454,14 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	absoluteTolerancePx := fs.Float64("absolute-tolerance-px", 0, "Pixel tolerance for absolute-coordinate pairs in layout_tree (maps to absolute_tolerance_px; >= 0)")
 	maxDiff := fs.Int("max-diff-pixels", 0, "Maximum differing pixels for strict (maps to max_diff_pixels)")
 	includeAA := fs.Bool("include-aa", false, "Count anti-aliased pixels as diffs in strict mode (maps to include_aa)")
-	ignoreRegion := fs.String("ignore-region", "", "Semicolon-separated x,y,w,h regions to ignore")
+	var ignoreRegion onceString
+	fs.Var(&ignoreRegion, "ignore-region", "Semicolon-separated x,y,w,h regions to ignore (specify once; join multiple regions with ';')")
 	generateDiff := fs.Bool("generate-diff", true, "Whether to generate a diff image")
 	viewportPreset := fs.String("viewport-preset", "", "Viewport preset for layout_integrity: ipad_portrait or ipad_landscape (maps to viewport_preset)")
 	viewportWidth := fs.Float64("viewport-width", 0, "CSS viewport width for layout_integrity (maps to viewport_width)")
 	viewportHeight := fs.Float64("viewport-height", 0, "CSS viewport height for layout_integrity (maps to viewport_height)")
-	ignoreNodes := fs.String("ignore-nodes", "", "Comma-separated node ids/names/selectors to exclude, or a JSON array of strings (maps to ignore_nodes)")
+	var ignoreNodes onceString
+	fs.Var(&ignoreNodes, "ignore-nodes", "Comma-separated node ids/names/selectors to exclude, or a JSON array of strings (maps to ignore_nodes; specify once, join multiple values with ',')")
 	countExtraWeb := fs.Bool("count-extra-web", false, "Count unmatched Web nodes in layout_tree match rate (maps to count_extra_web)")
 	checkOverlap := fs.Bool("check-overlap", false, "Report sibling_overlap issues in layout_integrity (maps to check_overlap)")
 	maxDetails := fs.Int("max-details", 0, "Max details lines for layout_tree and layout_integrity; 0 = unlimited (maps to max_details)")
@@ -534,7 +536,7 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 		case "include-aa":
 			toolArgs["include_aa"] = *includeAA
 		case "ignore-region":
-			toolArgs["ignore_region"] = *ignoreRegion
+			toolArgs["ignore_region"] = ignoreRegion.val
 		case "generate-diff":
 			toolArgs["generate_diff"] = *generateDiff
 		case "viewport-preset":
@@ -544,7 +546,7 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 		case "viewport-height":
 			toolArgs["viewport_height"] = *viewportHeight
 		case "ignore-nodes":
-			val, err := ignoreNodesValue(*ignoreNodes)
+			val, err := ignoreNodesValue(ignoreNodes.val)
 			if err != nil {
 				ignoreNodesErr = err
 				return
@@ -617,6 +619,28 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 		return nil, opts, fmt.Errorf("--mode is empty (valid modes: layout_tree, perceptual, strict, layout_integrity); see --help")
 	}
 	return toolArgs, opts, nil
+}
+
+// onceString は 2 回以上指定されると最後の値で前の値を黙って捨てる
+// fs.String の代わりに、重複指定を明示エラーにする flag.Value。
+type onceString struct {
+	val string
+	set bool
+}
+
+func (o *onceString) String() string {
+	if o == nil {
+		return ""
+	}
+	return o.val
+}
+
+func (o *onceString) Set(s string) error {
+	if o.set {
+		return errors.New("specified more than once; pass it once and join multiple values with the separator")
+	}
+	o.val, o.set = s, true
+	return nil
 }
 
 // ignoreNodesValue は --ignore-nodes の値をツール引数向けに解釈する。

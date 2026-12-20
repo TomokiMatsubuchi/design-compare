@@ -1733,3 +1733,18 @@ func TestParseCLIArgsRejectsEmptyMode(t *testing.T) {
 		}
 	}
 }
+
+// TestParseCLIArgsRejectsRepeatedIgnoreFlags は --ignore-nodes / --ignore-region の
+// 重複指定が最後の値で黙って上書きされず、フラグ名付きの明示エラーになることを固定する。
+func TestParseCLIArgsRejectsRepeatedIgnoreFlags(t *testing.T) {
+	for _, name := range []string{"--ignore-nodes", "--ignore-region"} {
+		var stderr bytes.Buffer
+		_, _, err := parseCLIArgs([]string{"--mode", "layout_tree", name, "a", name, "b"}, io.Discard, &stderr)
+		if err == nil {
+			t.Fatalf("%s repeated must fail", name)
+		}
+		if !strings.Contains(err.Error(), name[2:]) || !strings.Contains(err.Error(), "more than once") {
+			t.Errorf("error should name the flag and the cause, got %q", err)
+		}
+	}
+}
