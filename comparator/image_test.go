@@ -1506,3 +1506,44 @@ func BenchmarkResizeTo16x16Gray(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkCollectDiffRegions(b *testing.B) {
+	const n = 1500
+	rgba := image.NewRGBA(image.Rect(0, 0, n, n))
+	for i := 0; i < len(rgba.Pix); i += 4 {
+		rgba.Pix[i], rgba.Pix[i+3] = 255, 255
+	}
+	for name, img := range map[string]image.Image{"RGBA": rgba, "At": struct{ image.Image }{rgba}} {
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				collectDiffRegions(img)
+			}
+		})
+	}
+}
+
+func TestCollectDiffRegionsRGBAMatchesAtPath(t *testing.T) {
+	rgba := image.NewRGBA(image.Rect(0, 0, 40, 30))
+	for i := 0; i < len(rgba.Pix); i += 4 {
+		rgba.Pix[i+3] = 255
+	}
+	red := func(x, y int) { rgba.SetRGBA(x, y, color.RGBA{R: 255, A: 255}) }
+	for x := 2; x < 12; x++ {
+		red(x, 3)
+	}
+	red(20, 10)
+	red(21, 11) // 斜めは別成分
+	rgba.SetRGBA(30, 5, color.RGBA{R: 255, G: 255, A: 255})
+	for y := 0; y < 30; y++ {
+		red(39, y)
+	}
+	got, gotTotal := collectDiffRegions(rgba)
+	want, wantTotal := collectDiffRegions(struct{ image.Image }{rgba})
+	if !reflect.DeepEqual(got, want) || gotTotal != wantTotal {
+		t.Errorf("RGBA path %v (%d) != At path %v (%d)", got, gotTotal, want, wantTotal)
+	}
+	if gotTotal != 4 || got[0].DiffPixels != 30 {
+		t.Errorf("unexpected regions: %v total=%d", got, gotTotal)
+	}
+}

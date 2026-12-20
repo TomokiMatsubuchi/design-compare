@@ -401,6 +401,30 @@ func fadedGrayscaleFromImage(img image.Image) *image.RGBA {
 	return out
 }
 
+// diffRedMask は bounds 内の各画素が isPixelmatchDiffColor を満たすかを行優先で返す。
+// *image.RGBA は Pix を直接読む。プレマルチプライの不変条件 R<=A から、
+// R=255,G=0,B=0 は At().RGBA() の (0xffff,0,0) と同値。それ以外の型は At 経由。
+func diffRedMask(img image.Image, bounds image.Rectangle) []bool {
+	w, h := bounds.Dx(), bounds.Dy()
+	mask := make([]bool, w*h)
+	if rgba, ok := img.(*image.RGBA); ok {
+		for y := 0; y < h; y++ {
+			row := rgba.Pix[rgba.PixOffset(bounds.Min.X, bounds.Min.Y+y):]
+			for x := 0; x < w; x++ {
+				p := row[x*4 : x*4+3 : x*4+3]
+				mask[y*w+x] = p[0] == 0xff && p[1] == 0 && p[2] == 0
+			}
+		}
+		return mask
+	}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			mask[y*w+x] = isPixelmatchDiffColor(img.At(bounds.Min.X+x, bounds.Min.Y+y))
+		}
+	}
+	return mask
+}
+
 // collectDiffRegions は差分画像の赤ピクセルを 4 近傍連結成分に分割し、
 // bounding box とピクセル数を差分ピクセル数の多い順（同数なら y, x）に最大
 // maxDiffRegions 件返す。戻り値の int は切り詰め前の連結成分総数
@@ -415,55 +439,58 @@ func collectDiffRegions(img image.Image) ([]DiffRegion, int) {
 		return nil, 0
 	}
 
-	visited := make([]bool, w*h)
-	idx := func(x, y int) int { return (y-bounds.Min.Y)*w + (x - bounds.Min.X) }
-
+	// pending[i] は「赤で未探索」。探索済みにしたら false に戻す。
+	pending := diffRedMask(img, bounds)
 	var regions []DiffRegion
-	dx := [4]int{1, -1, 0, 0}
-	dy := [4]int{0, 0, 1, -1}
+	var stack []int
 
-	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-		for x := bounds.Min.X; x < bounds.Max.X; x++ {
-			i := idx(x, y)
-			if visited[i] || !isPixelmatchDiffColor(img.At(x, y)) {
+	for oy := 0; oy < h; oy++ {
+		for ox := 0; ox < w; ox++ {
+			start := oy*w + ox
+			if !pending[start] {
 				continue
 			}
-			minX, minY, maxX, maxY := x, y, x, y
+			minX, minY, maxX, maxY := ox, oy, ox, oy
 			count := 0
-			queue := []image.Point{{X: x, Y: y}}
-			visited[i] = true
-			for len(queue) > 0 {
-				p := queue[0]
-				queue = queue[1:]
+			stack = append(stack[:0], start)
+			pending[start] = false
+			for len(stack) > 0 {
+				cur := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
 				count++
-				if p.X < minX {
-					minX = p.X
+				px, py := cur%w, cur/w
+				if px < minX {
+					minX = px
 				}
-				if p.Y < minY {
-					minY = p.Y
+				if py < minY {
+					minY = py
 				}
-				if p.X > maxX {
-					maxX = p.X
+				if px > maxX {
+					maxX = px
 				}
-				if p.Y > maxY {
-					maxY = p.Y
+				if py > maxY {
+					maxY = py
 				}
-				for k := 0; k < 4; k++ {
-					nx, ny := p.X+dx[k], p.Y+dy[k]
-					if nx < bounds.Min.X || nx >= bounds.Max.X || ny < bounds.Min.Y || ny >= bounds.Max.Y {
-						continue
-					}
-					ni := idx(nx, ny)
-					if visited[ni] || !isPixelmatchDiffColor(img.At(nx, ny)) {
-						continue
-					}
-					visited[ni] = true
-					queue = append(queue, image.Point{X: nx, Y: ny})
+				if px+1 < w && pending[cur+1] {
+					pending[cur+1] = false
+					stack = append(stack, cur+1)
+				}
+				if px > 0 && pending[cur-1] {
+					pending[cur-1] = false
+					stack = append(stack, cur-1)
+				}
+				if py+1 < h && pending[cur+w] {
+					pending[cur+w] = false
+					stack = append(stack, cur+w)
+				}
+				if py > 0 && pending[cur-w] {
+					pending[cur-w] = false
+					stack = append(stack, cur-w)
 				}
 			}
 			regions = append(regions, DiffRegion{
-				X:          minX - bounds.Min.X,
-				Y:          minY - bounds.Min.Y,
+				X:          minX,
+				Y:          minY,
 				W:          maxX - minX + 1,
 				H:          maxY - minY + 1,
 				DiffPixels: count,
