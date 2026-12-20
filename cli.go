@@ -21,6 +21,17 @@ import (
 // runCLIWithIO は比較をせず終了コード 0 で返す。
 var errShowVersion = errors.New("show version")
 
+// errParseReported は、フラグ解析エラーの本文と Usage を parseCLIArgs が stderr へ
+// 書き済みであることを示す。runCLIWithIO は errors.Is で判定して本文の再出力を省く。
+var errParseReported = errors.New("parse error already reported")
+
+// reportedParseError は元のエラーメッセージを保ったまま errParseReported と一致する。
+type reportedParseError struct{ error }
+
+func (e reportedParseError) Unwrap() error { return e.error }
+
+func (reportedParseError) Is(target error) bool { return target == errParseReported }
+
 // mcpParamToCLIFlag は compare_design の MCP パラメータ名と CLI フラグの対応表。
 // ツールエラー本文が MCP 名のまま出るとき、stderr へ CLI 側の直し方を追記する。
 // mode は英語エラー文 ("… mode …") に誤マッチしやすいため載せない。
@@ -98,9 +109,11 @@ func runCLIWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 			// 明示ヘルプ／--version の出力は parseCLIArgs が stdout へ書き済み。
 			return exitSuccess
 		}
-		// parseCLIArgs は flag の自動出力を Discard しているため、ここが
-		// パース／検証エラー本文の唯一の stderr 出力点になる。
-		fmt.Fprintln(stderr, err)
+		// flag 解析エラーは本文→Usage の順で parseCLIArgs が書き済み。
+		// それ以外のエラー本文はここが唯一の stderr 出力点になる。
+		if !errors.Is(err, errParseReported) {
+			fmt.Fprintln(stderr, err)
+		}
 		return exitError
 	}
 	// 値が "-" のフラグ (--image-a / --image-b / --image-a-base64 /
@@ -486,8 +499,10 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 			writeUsage(fs, stdout)
 			return nil, cliOptions{}, err
 		}
+		// 最初に読む行が原因になるよう、エラー本文を Usage より先に書く。
+		fmt.Fprintln(stderr, err)
 		writeUsage(fs, stderr)
-		return nil, cliOptions{}, err
+		return nil, cliOptions{}, reportedParseError{err}
 	}
 	fs.Usage = usageStderr
 	if fs.NArg() > 0 {

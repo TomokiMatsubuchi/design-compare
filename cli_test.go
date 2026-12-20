@@ -992,6 +992,10 @@ func TestRunCLIUnknownFlagOnce(t *testing.T) {
 	if !strings.Contains(stderr.String(), "Usage:") {
 		t.Errorf("unknown flag should print Usage to stderr, got %q", stderr.String())
 	}
+	first, _, _ := strings.Cut(stderr.String(), "\n")
+	if !strings.HasPrefix(first, msg) {
+		t.Errorf("first stderr line must be the error, got %q", first)
+	}
 }
 
 func TestExitCodeFromResultJSON(t *testing.T) {
