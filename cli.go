@@ -500,6 +500,11 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 			return nil, cliOptions{}, err
 		}
 		// 最初に読む行が原因になるよう、エラー本文を Usage より先に書く。
+		if name, ok := strings.CutPrefix(err.Error(), "flag provided but not defined: -"); ok && strings.Contains(name, "_") {
+			if hyphen := strings.ReplaceAll(name, "_", "-"); fs.Lookup(hyphen) != nil {
+				err = fmt.Errorf("unknown flag --%s; the CLI flag is --%s (MCP parameter name is %s)", name, hyphen, name)
+			}
+		}
 		fmt.Fprintln(stderr, err)
 		writeUsage(fs, stderr)
 		return nil, cliOptions{}, reportedParseError{err}
