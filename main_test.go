@@ -1696,6 +1696,53 @@ func TestVRTUnifiedCompare(t *testing.T) {
 	t.Run("LayoutTree_MaxDetails_StructuredArrays", func(t *testing.T) {
 		// exceeds_tolerance のペアは usedWeb に入らないため、ずれノードだけでは
 		// extra_web_nodes が膨れる。pairs と extras は別フィクスチャで検証する。
+		t.Run("matched_pairs", func(t *testing.T) {
+			figmaLayout := `[
+				{"id": "1", "name": "a", "x": 0, "y": 0, "w": 100, "h": 40},
+				{"id": "2", "name": "b", "x": 0, "y": 50, "w": 100, "h": 40},
+				{"id": "3", "name": "c", "x": 0, "y": 100, "w": 100, "h": 40},
+				{"id": "4", "name": "d", "x": 0, "y": 150, "w": 100, "h": 40}
+			]`
+			webLayout := `[
+				{"selector": "#a", "x": 0, "y": 0, "w": 100, "h": 40},
+				{"selector": "#b", "x": 0, "y": 50, "w": 100, "h": 40},
+				{"selector": "#c", "x": 0, "y": 100, "w": 100, "h": 40},
+				{"selector": "#d", "x": 0, "y": 150, "w": 100, "h": 40}
+			]`
+			call := func(extra map[string]any) map[string]interface{} {
+				args := map[string]any{"mode": "layout_tree", "figma_layout": figmaLayout, "web_layout": webLayout}
+				for k, v := range extra {
+					args[k] = v
+				}
+				res, err := compareDesignHandler(context.Background(), mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: args}})
+				if err != nil {
+					t.Fatalf("handler failed: %v", err)
+				}
+				var out map[string]interface{}
+				json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &out)
+				return out
+			}
+
+			all := call(nil)
+			if pairs, ok := all["matched_pairs"].([]interface{}); !ok || len(pairs) != 4 {
+				t.Fatalf("Expected 4 matched_pairs without cap, got %v", all["matched_pairs"])
+			}
+			if _, ok := all["matched_pairs_omitted"]; ok {
+				t.Errorf("matched_pairs_omitted should be absent without cap, got %v", all["matched_pairs_omitted"])
+			}
+
+			capped := call(map[string]any{"max_details": 2.0})
+			if pairs, ok := capped["matched_pairs"].([]interface{}); !ok || len(pairs) != 2 {
+				t.Fatalf("Expected 2 matched_pairs with max_details=2, got %v", capped["matched_pairs"])
+			}
+			if got := capped["matched_pairs_omitted"]; got != float64(2) {
+				t.Errorf("matched_pairs_omitted=%v, want 2", got)
+			}
+			if got := capped["matched_nodes"]; got != float64(4) {
+				t.Errorf("matched_nodes=%v, want 4 (full count)", got)
+			}
+		})
+
 		t.Run("mismatched_pairs", func(t *testing.T) {
 			figmaLayout := `[
 				{"id": "1", "name": "a", "x": 0, "y": 0, "w": 100, "h": 40},
