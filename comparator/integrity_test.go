@@ -168,6 +168,27 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 	})
 
+	t.Run("fractional_viewport_echoed_in_details", func(t *testing.T) {
+		web := `[{"selector":".card","x":0,"y":0,"w":770,"h":100}]`
+		res, err := CheckLayoutIntegrity(web, 768.5, 1024, nil, nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(res.Details[0], "viewport 768.5x1024 CSS px") {
+			t.Errorf("details[0]=%q, want viewport 768.5x1024", res.Details[0])
+		}
+		if res.IssueCount != 1 || !strings.Contains(res.Issues[0].Detail, "viewport_width=768.5") {
+			t.Errorf("issue detail should carry viewport_width=768.5, got %#v", res.Issues)
+		}
+		small, err := CheckLayoutIntegrity(web, 0.5, 1024, nil, nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(small.Details[0], "viewport 0.5x1024 CSS px") {
+			t.Errorf("details[0]=%q, want viewport 0.5x1024", small.Details[0])
+		}
+	})
+
 	t.Run("wide_1100_mismatch_landscape", func(t *testing.T) {
 		web := `[{"selector":"#wide","x":0,"y":0,"w":1100,"h":100}]`
 		res, err := CheckLayoutIntegrity(web, 1024, 768, nil, nil, false)

@@ -2,6 +2,7 @@ package comparator
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -357,8 +358,8 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 	result.ParentOverflowSkippedZeroGeom = skippedZeroGeom
 	result.ParentOverflowSkippedAmbiguousParent = skippedAmbiguous
 	result.SkippedParentRefs = skippedParentRefs
-	summary := fmt.Sprintf("Checked %d nodes at viewport %.0fx%.0f CSS px%s. Found %d layout issues. Edges within %.1f CSS px of a boundary are treated as sub-pixel rounding and are not reported.",
-		len(checkable), viewportW, viewportH, viewportPresetNote(viewportW, viewportH), len(issues), layoutSlopPx)
+	summary := fmt.Sprintf("Checked %d nodes at viewport %sx%s CSS px%s. Found %d layout issues. Edges within %.1f CSS px of a boundary are treated as sub-pixel rounding and are not reported.",
+		len(checkable), formatViewportPx(viewportW), formatViewportPx(viewportH), viewportPresetNote(viewportW, viewportH), len(issues), layoutSlopPx)
 	if skippedUnresolved > 0 || skippedZeroGeom > 0 {
 		summary += fmt.Sprintf(" Skipped parent_overflow for %d child node(s) (%d unresolved parent ref(s), %d zero-geometry parent(s)).",
 			skippedUnresolved+skippedZeroGeom, len(unresolvedParentRefs), skippedZeroGeom)
@@ -436,20 +437,25 @@ func layoutIssueNode(wn WebNode) LayoutIssueNode {
 	return LayoutIssueNode{X: wn.X, Y: wn.Y, W: wn.W, H: wn.H}
 }
 
+// formatViewportPx は応答の viewport_width / viewport_height (JSON) と同じ精度で出力する。
+func formatViewportPx(v float64) string {
+	return strconv.FormatFloat(v, 'f', -1, 64)
+}
+
 // viewportOverflowX は左右の辺を独立に判定し、はみ出した辺すべてを返す。
 func viewportOverflowX(wn WebNode, viewportW float64) []LayoutIssue {
 	left := wn.X
 	right := wn.X + wn.W
 	var out []LayoutIssue
 	if left < -layoutSlopPx {
-		detail := fmt.Sprintf("selector %q overflows the left edge of the viewport (x=%.2f, viewport_width=%.0f)", wn.Selector, left, viewportW)
+		detail := fmt.Sprintf("selector %q overflows the left edge of the viewport (x=%.2f, viewport_width=%s)", wn.Selector, left, formatViewportPx(viewportW))
 		out = append(out, LayoutIssue{
 			Type: "viewport_overflow_x", Selector: wn.Selector, Detail: detail,
 			Edge: "left", OverflowPx: -left, ChildEdge: left, LimitEdge: 0, Node: layoutIssueNode(wn),
 		})
 	}
 	if right > viewportW+layoutSlopPx {
-		detail := fmt.Sprintf("selector %q overflows the right edge of the viewport (right=%.2f, viewport_width=%.0f)", wn.Selector, right, viewportW)
+		detail := fmt.Sprintf("selector %q overflows the right edge of the viewport (right=%.2f, viewport_width=%s)", wn.Selector, right, formatViewportPx(viewportW))
 		out = append(out, LayoutIssue{
 			Type: "viewport_overflow_x", Selector: wn.Selector, Detail: detail,
 			Edge: "right", OverflowPx: right - viewportW, ChildEdge: right, LimitEdge: viewportW, Node: layoutIssueNode(wn),
