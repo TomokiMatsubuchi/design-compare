@@ -399,13 +399,34 @@ func validateCLIRequiredFlags(mode string, args map[string]any) error {
 	return nil
 }
 
+// containsParamName は msg 中に param が識別子境界([A-Za-z0-9_] 以外)で現れるかを返す。
+// web_layout が web_layout_path の一部に一致して無関係なヒントが出るのを防ぐ。
+func containsParamName(msg, param string) bool {
+	isIdent := func(b byte) bool {
+		return b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+	}
+	for off := 0; off < len(msg); {
+		i := strings.Index(msg[off:], param)
+		if i < 0 {
+			return false
+		}
+		start := off + i
+		end := start + len(param)
+		if (start == 0 || !isIdent(msg[start-1])) && (end == len(msg) || !isIdent(msg[end])) {
+			return true
+		}
+		off = start + 1
+	}
+	return false
+}
+
 // writeCLIParamHints はエラー本文に MCP パラメータ名が含まれるときだけ、
 // 対応する CLI フラグを hint 行として追記する。CI のワンショット検証で
 // MCP 名のままリトライして無駄打ちしないための案内。
 func writeCLIParamHints(w io.Writer, msg string) {
 	var params []string
 	for param := range mcpParamToCLIFlag {
-		if strings.Contains(msg, param) {
+		if containsParamName(msg, param) {
 			params = append(params, param)
 		}
 	}
