@@ -170,6 +170,13 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 	// ignore 適用前の件数を残す（layout_tree の origWebCount と同方針。Issue #671）。
 	totalNodes := len(wNodes)
 
+	// ignore_region のヒット数は ignore_nodes 適用前の入力ノードで数える
+	// （除外済みノードだけを覆う領域を unmatched_ignore_regions に誤報告しない）。
+	regionHits := make([]int, len(ignoreRegions))
+	for _, wn := range wNodes {
+		boundingBoxCenterInRegions(wn.X, wn.Y, wn.W, wn.H, ignoreRegions, regionHits)
+	}
+
 	var ignoredCount int
 	var ignoredNodes []string
 	var unmatchedIgnores []string
@@ -202,10 +209,9 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 		// 領域ごとのヒット数を数え、どのノード中心とも重ならない領域は座標ミス等の
 		// 可能性が高いため UnmatchedIgnoreRegions に報告する (layout_tree の
 		// unmatched_ignore_regions と同種。Issue #208)。
-		regionHits := make([]int, len(ignoreRegions))
 		var filtered []WebNode
 		for _, wn := range wNodes {
-			if boundingBoxCenterInRegions(wn.X, wn.Y, wn.W, wn.H, ignoreRegions, regionHits) {
+			if boundingBoxCenterInRegions(wn.X, wn.Y, wn.W, wn.H, ignoreRegions, nil) {
 				ignoredCount++
 				ignoredNodes = append(ignoredNodes, ignoredWebID(wn))
 				continue

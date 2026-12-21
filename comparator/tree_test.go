@@ -2737,3 +2737,29 @@ func TestLayoutTree_AbsoluteTolerancePx(t *testing.T) {
 		}
 	})
 }
+
+// TestLayoutTree_IgnoreRegionCoveringOnlyIgnoredNodes verifies Issue #1304:
+// a region whose only covered node centers belong to nodes already excluded by
+// ignore_nodes is not reported as unmatched.
+func TestLayoutTree_IgnoreRegionCoveringOnlyIgnoredNodes(t *testing.T) {
+	figmaJSON := `[
+		{"id":"1","name":"header","x":0,"y":500,"w":1000,"h":100},
+		{"id":"2","name":"ad","x":0,"y":0,"w":50,"h":50}
+	]`
+	webJSON := `[
+		{"selector":"#header","x":0,"y":500,"w":1000,"h":100},
+		{"selector":"#ad","x":0,"y":0,"w":50,"h":50}
+	]`
+	regions := []Region{{X: 0, Y: 0, W: 100, H: 100}, {X: 10, Y: 800, W: 50, H: 50}}
+
+	result, err := CompareLayoutTrees(figmaJSON, webJSON, 0.15, 0.15, 98.0, []string{"ad", "#ad"}, false, regions)
+	if err != nil {
+		t.Fatalf("CompareLayoutTrees failed: %v", err)
+	}
+	if result.IgnoredCount != 2 {
+		t.Errorf("Expected IgnoredCount=2, got %d", result.IgnoredCount)
+	}
+	if len(result.UnmatchedIgnoreRegions) != 1 || result.UnmatchedIgnoreRegions[0] != "10,800,50,50" {
+		t.Errorf("Expected only the truly missing region to be unmatched, got %v", result.UnmatchedIgnoreRegions)
+	}
+}

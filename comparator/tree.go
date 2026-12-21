@@ -210,6 +210,19 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 	// 末尾が '*' のエントリはプレフィックス一致（例: '.ad-*' は '.ad-banner' に一致）として
 	// 扱い、命名規則に従うグループ（広告・計測タグ等）を列挙なしで除外できる。
 	// 途中の '*' や '?' はワイルドカードではなく通常の完全一致扱いとする。
+	// ignore_region のヒット数は ignore_nodes 適用前の入力ノードで数える。
+	// 除外後の残りだけで数えると、ignore_nodes で除外済みのノードだけを覆う領域が
+	// unmatched_ignore_regions に誤報告される。
+	regionHits := make([]int, len(ignoreRegions))
+	if len(ignoreRegions) > 0 {
+		for _, fn := range fNodes {
+			boundingBoxCenterInRegions(fn.X, fn.Y, fn.W, fn.H, ignoreRegions, regionHits)
+		}
+		for _, wn := range wNodes {
+			boundingBoxCenterInRegions(wn.X, wn.Y, wn.W, wn.H, ignoreRegions, regionHits)
+		}
+	}
+
 	var ignoredCount int
 	var ignoredNodes []string
 	var unmatchedIgnores []string
@@ -263,10 +276,9 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 	// 下の skipped 判定にそのまま乗る。
 	var unmatchedIgnoreRegions []string
 	if len(ignoreRegions) > 0 {
-		regionHits := make([]int, len(ignoreRegions))
 		var filteredFNodes []FigmaNode
 		for _, fn := range fNodes {
-			if boundingBoxCenterInRegions(fn.X, fn.Y, fn.W, fn.H, ignoreRegions, regionHits) {
+			if boundingBoxCenterInRegions(fn.X, fn.Y, fn.W, fn.H, ignoreRegions, nil) {
 				ignoredCount++
 				ignoredNodes = append(ignoredNodes, ignoredFigmaID(fn))
 				continue
@@ -277,7 +289,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 
 		var filteredWNodes []WebNode
 		for _, wn := range wNodes {
-			if boundingBoxCenterInRegions(wn.X, wn.Y, wn.W, wn.H, ignoreRegions, regionHits) {
+			if boundingBoxCenterInRegions(wn.X, wn.Y, wn.W, wn.H, ignoreRegions, nil) {
 				ignoredCount++
 				ignoredNodes = append(ignoredNodes, ignoredWebID(wn))
 				continue
