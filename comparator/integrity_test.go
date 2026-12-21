@@ -1618,3 +1618,20 @@ func TestCheckLayoutIntegritySummaryStatesSlop(t *testing.T) {
 		t.Errorf("details[0] missing slop note: %v", res.Details)
 	}
 }
+
+// Issue #1304: ignore_region covering only nodes already excluded by
+// ignore_nodes is not reported as unmatched; a region hitting nothing still is.
+func TestCheckLayoutIntegrity_IgnoreRegionCoveringOnlyIgnoredNodes(t *testing.T) {
+	web := `[{"selector":"#ad","x":0,"y":0,"w":50,"h":50},{"selector":"#ok","x":0,"y":500,"w":100,"h":50}]`
+	regions := []Region{{X: 0, Y: 0, W: 100, H: 100}, {X: 10, Y: 800, W: 50, H: 50}}
+	res, err := CheckLayoutIntegrity(web, 768, 1024, []string{"#ad"}, regions, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.IgnoredCount != 1 {
+		t.Fatalf("IgnoredCount=%d, want 1", res.IgnoredCount)
+	}
+	if len(res.UnmatchedIgnoreRegions) != 1 || res.UnmatchedIgnoreRegions[0] != "10,800,50,50" {
+		t.Fatalf("UnmatchedIgnoreRegions=%v", res.UnmatchedIgnoreRegions)
+	}
+}
