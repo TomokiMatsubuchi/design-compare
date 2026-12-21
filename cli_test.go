@@ -916,6 +916,18 @@ func TestWriteCLIParamHints(t *testing.T) {
 	if !strings.Contains(got, "hint: CLI flag is --pass-rate\n") {
 		t.Errorf("missing --pass-rate hint: %q", got)
 	}
+	// 接頭辞関係のパラメータ名は識別子境界で区別する
+	buf.Reset()
+	writeCLIParamHints(&buf, "failed to read web_layout_path")
+	if got := buf.String(); got != "hint: CLI flag is --web-layout-file\n" {
+		t.Errorf("web_layout_path must hint only --web-layout-file, got %q", got)
+	}
+	buf.Reset()
+	writeCLIParamHints(&buf, "only one of web_layout and web_layout_path can be specified")
+	got = buf.String()
+	if !strings.Contains(got, "hint: CLI flag is --web-layout\n") || !strings.Contains(got, "hint: CLI flag is --web-layout-file\n") {
+		t.Errorf("both web_layout hints expected, got %q", got)
+	}
 	// mode は英語文に誤マッチさせない
 	buf.Reset()
 	writeCLIParamHints(&buf, "Strict mode input error: something")
