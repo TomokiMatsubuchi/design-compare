@@ -1769,3 +1769,27 @@ func TestParseCLIArgsRejectsEmptyStringFlag(t *testing.T) {
 		}
 	}
 }
+
+func TestRunCLIUnknownSnakeCaseFlagHint(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := runCLIWithIO([]string{"--mode", "layout_integrity", "--web_layout", "[]"}, strings.NewReader(""), &stdout, &stderr)
+	if code != exitError {
+		t.Fatalf("expected exit 1, got %d", code)
+	}
+	want := "unknown flag --web_layout; the CLI flag is --web-layout (MCP parameter name is web_layout)"
+	first, _, _ := strings.Cut(stderr.String(), "\n")
+	if first != want {
+		t.Errorf("first stderr line = %q, want %q", first, want)
+	}
+	if !strings.Contains(stderr.String(), "Usage:") {
+		t.Errorf("Usage should follow the hint, got %q", stderr.String())
+	}
+
+	// ハイフン版に対応しない名前は従来のエラーのまま。
+	stderr.Reset()
+	runCLIWithIO([]string{"--no_such_flag"}, strings.NewReader(""), &stdout, &stderr)
+	first, _, _ = strings.Cut(stderr.String(), "\n")
+	if first != "flag provided but not defined: -no_such_flag" {
+		t.Errorf("unrelated flag keeps original error, got %q", first)
+	}
+}
