@@ -2442,14 +2442,19 @@ func TestLimitLayoutTreeStructured(t *testing.T) {
 				{FigmaName: "d"},
 			},
 			ExtraWebNodes: []string{".x", ".y", ".z"},
-			IgnoredNodes:  []string{"figma:1", "web:#ad"},
-			IgnoredCount:  2,
+			MatchedPairs: []MatchedPair{
+				{FigmaName: "m1", WebSelector: ".m1"},
+				{FigmaName: "m2", WebSelector: ".m2"},
+				{FigmaName: "m3", WebSelector: ".m3"},
+			},
+			IgnoredNodes: []string{"figma:1", "web:#ad"},
+			IgnoredCount: 2,
 		}
 	}
 
 	t.Run("max_details_2_truncates_arrays_and_reports_omitted", func(t *testing.T) {
 		result := newResult()
-		pairsOmitted, nodesOmitted, extraOmitted := LimitLayoutTreeStructured(result, 2)
+		pairsOmitted, nodesOmitted, extraOmitted, matchedOmitted := LimitLayoutTreeStructured(result, 2)
 		if pairsOmitted != 2 {
 			t.Errorf("pairsOmitted=%d, want 2", pairsOmitted)
 		}
@@ -2471,6 +2476,12 @@ func TestLimitLayoutTreeStructured(t *testing.T) {
 		if len(result.ExtraWebNodes) != 2 {
 			t.Fatalf("extra_web_nodes=%d, want 2", len(result.ExtraWebNodes))
 		}
+		if matchedOmitted != 1 {
+			t.Errorf("matchedOmitted=%d, want 1", matchedOmitted)
+		}
+		if len(result.MatchedPairs) != 2 || result.MatchedPairs[1].FigmaName != "m2" {
+			t.Fatalf("expected first two matched_pairs kept, got %#v", result.MatchedPairs)
+		}
 		// ignored_nodes は監査用のため切り詰めない
 		if len(result.IgnoredNodes) != 2 || result.IgnoredCount != 2 {
 			t.Errorf("ignored_nodes should stay intact, got %v count=%d", result.IgnoredNodes, result.IgnoredCount)
@@ -2479,11 +2490,11 @@ func TestLimitLayoutTreeStructured(t *testing.T) {
 
 	t.Run("unspecified_or_zero_keeps_all", func(t *testing.T) {
 		result := newResult()
-		pairsOmitted, nodesOmitted, extraOmitted := LimitLayoutTreeStructured(result, 0)
-		if pairsOmitted != 0 || nodesOmitted != 0 || extraOmitted != 0 {
-			t.Errorf("omitted should be 0, got pairs=%d nodes=%d extra=%d", pairsOmitted, nodesOmitted, extraOmitted)
+		pairsOmitted, nodesOmitted, extraOmitted, matchedOmitted := LimitLayoutTreeStructured(result, 0)
+		if pairsOmitted != 0 || nodesOmitted != 0 || extraOmitted != 0 || matchedOmitted != 0 {
+			t.Errorf("omitted should be 0, got pairs=%d nodes=%d extra=%d matched=%d", pairsOmitted, nodesOmitted, extraOmitted, matchedOmitted)
 		}
-		if len(result.MismatchedPairs) != 4 || len(result.MismatchedNodes) != 3 || len(result.ExtraWebNodes) != 3 {
+		if len(result.MismatchedPairs) != 4 || len(result.MismatchedNodes) != 3 || len(result.ExtraWebNodes) != 3 || len(result.MatchedPairs) != 3 {
 			t.Fatalf("expected no truncation, got pairs=%d nodes=%d extra=%d",
 				len(result.MismatchedPairs), len(result.MismatchedNodes), len(result.ExtraWebNodes))
 		}

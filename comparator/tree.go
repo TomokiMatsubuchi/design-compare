@@ -692,13 +692,13 @@ func LimitLayoutTreeDetails(details []string, maxDetails int) []string {
 }
 
 // LimitLayoutTreeStructured は layout_tree の構造化配列を maxDetails 件に切り詰める。
-// mismatched_pairs / mismatched_nodes / extra_web_nodes が対象。ignored_nodes は
+// mismatched_pairs / mismatched_nodes / extra_web_nodes / matched_pairs が対象。ignored_nodes は
 // ignored_count と件数が一致する契約のため対象外。maxDetails <= 0 は無変更。
-// 省略件数は pairsOmitted / nodesOmitted / extraOmitted（0 のときは応答に載せる必要なし）。
+// 省略件数は pairsOmitted / nodesOmitted / extraOmitted / matchedOmitted（0 のときは応答に載せる必要なし）。
 // mismatched_pairs は no_unused_web_elements も含むため、nodesOmitted は pairsOmitted と一致しない。
-func LimitLayoutTreeStructured(result *LayoutTreeResult, maxDetails int) (pairsOmitted, nodesOmitted, extraOmitted int) {
+func LimitLayoutTreeStructured(result *LayoutTreeResult, maxDetails int) (pairsOmitted, nodesOmitted, extraOmitted, matchedOmitted int) {
 	if result == nil || maxDetails <= 0 {
-		return 0, 0, 0
+		return 0, 0, 0, 0
 	}
 	if keep, omitted := limitMaxKeep(len(result.MismatchedPairs), maxDetails); omitted > 0 {
 		result.MismatchedPairs = result.MismatchedPairs[:keep]
@@ -712,7 +712,11 @@ func LimitLayoutTreeStructured(result *LayoutTreeResult, maxDetails int) (pairsO
 		result.ExtraWebNodes = result.ExtraWebNodes[:keep]
 		extraOmitted = omitted
 	}
-	return pairsOmitted, nodesOmitted, extraOmitted
+	if keep, omitted := limitMaxKeep(len(result.MatchedPairs), maxDetails); omitted > 0 {
+		result.MatchedPairs = result.MatchedPairs[:keep]
+		matchedOmitted = omitted
+	}
+	return pairsOmitted, nodesOmitted, extraOmitted, matchedOmitted
 }
 
 // layout_tree 入力で必須のキー。明示的な 0 は許容し、キー欠落のみ拒否する
