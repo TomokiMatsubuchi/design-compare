@@ -11,9 +11,12 @@ import (
 	"image/draw"
 	"image/png"
 	"math"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"sort"
 	"strings"
 	"testing"
 
@@ -1155,6 +1158,90 @@ func TestCollectDiffRegions(t *testing.T) {
 			t.Errorf("Expected largest region first, got %+v", got[0])
 		}
 	})
+
+	// 画素単位のスタックへ戻ると、確保量がマスク (1 画素 1 バイト) を大きく超える。
+	t.Run("whole_image_without_per_pixel_stack", func(t *testing.T) {
+		const w, h = 1000, 1000
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		draw.Draw(img, img.Bounds(), &image.Uniform{red}, image.Point{}, draw.Src)
+
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		got, total := collectDiffRegions(img)
+		runtime.ReadMemStats(&after)
+
+		want := []DiffRegion{{X: 0, Y: 0, W: w, H: h, DiffPixels: w * h}}
+		if !reflect.DeepEqual(got, want) || total != 1 {
+			t.Errorf("got %v total=%d, want %v total=1", got, total, want)
+		}
+		if allocated := after.TotalAlloc - before.TotalAlloc; allocated > w*h+64<<10 {
+			t.Errorf("allocated %d bytes for %d pixels", allocated, w*h)
+		}
+	})
+
+	t.Run("random_images_match_per_pixel_flood_fill", func(t *testing.T) {
+		rng := rand.New(rand.NewSource(1))
+		for i := 0; i < 2000; i++ {
+			w, h := 1+rng.Intn(16), 1+rng.Intn(16)
+			density := rng.Float64()
+			img := image.NewRGBA(image.Rect(0, 0, w, h))
+			for y := 0; y < h; y++ {
+				for x := 0; x < w; x++ {
+					if rng.Float64() < density {
+						img.SetRGBA(x, y, red)
+					}
+				}
+			}
+
+			got, total := collectDiffRegions(img)
+			want, wantTotal := floodFillDiffRegions(img)
+			if !reflect.DeepEqual(got, want) || total != wantTotal {
+				t.Fatalf("image %d (%dx%d): got %v total=%d, want %v total=%d", i, w, h, got, total, want, wantTotal)
+			}
+		}
+	})
+}
+
+// floodFillDiffRegions は collectDiffRegions と突き合わせるための素朴な画素単位の実装。
+func floodFillDiffRegions(img *image.RGBA) ([]DiffRegion, int) {
+	seen := map[image.Point]bool{}
+	isRed := func(p image.Point) bool {
+		return p.In(img.Bounds()) && isPixelmatchDiffColor(img.At(p.X, p.Y))
+	}
+	var regions []DiffRegion
+	for y := 0; y < img.Bounds().Dy(); y++ {
+		for x := 0; x < img.Bounds().Dx(); x++ {
+			start := image.Pt(x, y)
+			if seen[start] || !isRed(start) {
+				continue
+			}
+			seen[start] = true
+			box := image.Rectangle{Min: start, Max: start.Add(image.Pt(1, 1))}
+			queue := []image.Point{start}
+			for i := 0; i < len(queue); i++ {
+				p := queue[i]
+				box = box.Union(image.Rectangle{Min: p, Max: p.Add(image.Pt(1, 1))})
+				for _, d := range []image.Point{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}} {
+					if n := p.Add(d); !seen[n] && isRed(n) {
+						seen[n] = true
+						queue = append(queue, n)
+					}
+				}
+			}
+			regions = append(regions, DiffRegion{X: box.Min.X, Y: box.Min.Y, W: box.Dx(), H: box.Dy(), DiffPixels: len(queue)})
+		}
+	}
+	sort.Slice(regions, func(i, j int) bool {
+		a, b := regions[i], regions[j]
+		if a.DiffPixels != b.DiffPixels {
+			return a.DiffPixels > b.DiffPixels
+		}
+		if a.Y != b.Y {
+			return a.Y < b.Y
+		}
+		return a.X < b.X
+	})
+	return regions[:min(len(regions), maxDiffRegions)], len(regions)
 }
 
 // TestRunPixelMatch_DiffRegions は左上 100x100 の黒矩形 vs 全面白で
