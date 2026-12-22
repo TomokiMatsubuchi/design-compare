@@ -1316,24 +1316,15 @@ func TestRunPixelMatch_PreDecodeSizeLimit(t *testing.T) {
 		if err := ValidateImageSizeLimit([]byte("not an image"), "design image"); err != nil {
 			t.Errorf("expected nil when DecodeConfig fails, got %v", err)
 		}
-		if err := CheckImageHeaderSize([]byte("not an image"), "design image"); err != nil {
-			t.Errorf("expected nil from CheckImageHeaderSize when DecodeConfig fails, got %v", err)
-		}
 	})
 }
 
-// TestCheckImageHeaderSize_BombPNG は小さな有効 PNG の IHDR を 40000x40000 に
+// TestRunPixelMatch_BombPNG は小さな有効 PNG の IHDR を 40000x40000 に
 // 書き換えた圧縮爆弾を、フルデコードせず "maximum supported dimension" で弾く
 // ことを検証する (Issue #273)。
-func TestCheckImageHeaderSize_BombPNG(t *testing.T) {
+func TestRunPixelMatch_BombPNG(t *testing.T) {
 	small := encodePNGBytes(t, image.NewRGBA(image.Rect(0, 0, 2, 2)))
 	bomb := pngWithRewrittenIHDR(t, small, 40000, 40000)
-
-	if err := CheckImageHeaderSize(bomb, "design image"); err == nil {
-		t.Fatal("expected CheckImageHeaderSize to reject 40000x40000 header")
-	} else if got, want := err.Error(), wantHeaderSizeError("design image", 40000, 40000); got != want {
-		t.Errorf("CheckImageHeaderSize error: got %q want %q", got, want)
-	}
 
 	_, _, _, _, _, _, _, _, _, _, err := RunPixelMatch(bomb, small, 0.1, false, false, nil)
 	if err == nil {

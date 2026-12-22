@@ -104,7 +104,7 @@ var pngSignature = []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}
 // CheckHeaderDimensions は PNG / GIF の先頭数十バイトだけを読んで寸法上限を
 // 検査する。image.Decode / DecodeConfig を呼ばないため、IHDR に巨大寸法を
 // 宣言した数 KB の PNG がデコーダ内でラスタ全体を確保する前に弾ける
-// (Issue #287)。label は CheckImageHeaderSize / ValidateImageSizeLimit と同様に
+// (Issue #287)。label は ValidateImageSizeLimit と同様に
 // エラー文面へ入力識別 (例: "image A", "image_path_a") を残すための名前。
 // JPEG (SOF) / WebP (VP8X) はヘッダ走査が必要なため対象外（後段の
 // DecodeConfig / 展開後チェックがバックストップ）。PNG/GIF 以外、または
@@ -121,7 +121,7 @@ func CheckHeaderDimensions(data []byte, label string) error {
 
 // dimensionLimitError は #158 の maxImageDimension (8192) を超える寸法を共通の
 // 文面でエラーにする。上限内なら nil。CheckHeaderDimensions /
-// CheckImageHeaderSize / RunPixelMatch / CalculateLayoutSimilarityWithDiff が
+// RunPixelMatch / CalculateLayoutSimilarityWithDiff が
 // 同じ上限値・文面を共有できるようエラー生成を 1 箇所に集約する。
 func dimensionLimitError(label string, w, h int) error {
 	if w > maxImageDimension || h > maxImageDimension {
@@ -160,23 +160,11 @@ func gifHeaderDimensions(data []byte) (w, h int, ok bool) {
 }
 
 // decodeImageConfig は画像ヘッダだけを読み image.Config を返す。
-// CheckImageHeaderSize / ValidateImageSizeLimit が同じ DecodeConfig 結果を
+// ValidateImageSizeLimit が DecodeConfig 結果を
 // 共有し、辺上限と総画素上限を二重パースせず判定できるようにする (Issue #599)。
 func decodeImageConfig(data []byte) (image.Config, error) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	return cfg, err
-}
-
-// CheckImageHeaderSize は画像ヘッダ (DecodeConfig) だけを読んで寸法上限を検査する。
-// #158 の maxImageDimension (8192) をフルデコード前に適用し、圧縮爆弾的な
-// PNG がピクセルバッファを確保する前に修復可能なエラーで弾く (Issue #273)。
-// ヘッダが読めない場合は nil を返し、後続の image.Decode に任せる。
-func CheckImageHeaderSize(data []byte, label string) error {
-	cfg, err := decodeImageConfig(data)
-	if err != nil {
-		return nil
-	}
-	return dimensionLimitError(label, cfg.Width, cfg.Height)
 }
 
 // ValidateImageSizeLimit はヘッダだけ読んで幅・高さを確認し、上限を超えていれば
