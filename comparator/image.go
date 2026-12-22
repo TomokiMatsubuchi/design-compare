@@ -430,50 +430,50 @@ func collectDiffRegions(img image.Image) ([]DiffRegion, int) {
 	// pending[i] は「赤で未探索」。探索済みにしたら false に戻す。
 	pending := diffRedMask(img, bounds)
 	var regions []DiffRegion
-	var stack []int
+	// 画素単位で積むと探索スタックが成分の画素数まで伸びるため、行内の連続区間
+	// [x0, x1) を単位にする。
+	type span struct{ y, x0, x1 int }
+	var stack []span
+	// claimRun は赤の画素 (x, y) を含む区間を探索済みにして積み、x1 を返す。
+	claimRun := func(x, y int) int {
+		row := pending[y*w : (y+1)*w]
+		x0, x1 := x, x
+		for x0 > 0 && row[x0-1] {
+			x0--
+		}
+		for x1 < w && row[x1] {
+			x1++
+		}
+		clear(row[x0:x1])
+		stack = append(stack, span{y, x0, x1})
+		return x1
+	}
 
 	for oy := 0; oy < h; oy++ {
 		for ox := 0; ox < w; ox++ {
-			start := oy*w + ox
-			if !pending[start] {
+			if !pending[oy*w+ox] {
 				continue
 			}
 			minX, minY, maxX, maxY := ox, oy, ox, oy
 			count := 0
-			stack = append(stack[:0], start)
-			pending[start] = false
+			claimRun(ox, oy)
 			for len(stack) > 0 {
 				cur := stack[len(stack)-1]
 				stack = stack[:len(stack)-1]
-				count++
-				px, py := cur%w, cur/w
-				if px < minX {
-					minX = px
-				}
-				if py < minY {
-					minY = py
-				}
-				if px > maxX {
-					maxX = px
-				}
-				if py > maxY {
-					maxY = py
-				}
-				if px+1 < w && pending[cur+1] {
-					pending[cur+1] = false
-					stack = append(stack, cur+1)
-				}
-				if px > 0 && pending[cur-1] {
-					pending[cur-1] = false
-					stack = append(stack, cur-1)
-				}
-				if py+1 < h && pending[cur+w] {
-					pending[cur+w] = false
-					stack = append(stack, cur+w)
-				}
-				if py > 0 && pending[cur-w] {
-					pending[cur-w] = false
-					stack = append(stack, cur-w)
+				count += cur.x1 - cur.x0
+				minX = min(minX, cur.x0)
+				minY = min(minY, cur.y)
+				maxX = max(maxX, cur.x1-1)
+				maxY = max(maxY, cur.y)
+				for _, ny := range [2]int{cur.y - 1, cur.y + 1} {
+					if ny < 0 || ny >= h {
+						continue
+					}
+					for x := cur.x0; x < cur.x1; x++ {
+						if pending[ny*w+x] {
+							x = claimRun(x, ny)
+						}
+					}
 				}
 			}
 			regions = append(regions, DiffRegion{
