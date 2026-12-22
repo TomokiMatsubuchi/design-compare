@@ -114,6 +114,7 @@ func runCLIWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		if !errors.Is(err, errParseReported) {
 			fmt.Fprintln(stderr, err)
 		}
+		writeCLIParamHints(stderr, err.Error())
 		return exitError
 	}
 	// 値が "-" のフラグ (--image-a / --image-b / --image-a-base64 /

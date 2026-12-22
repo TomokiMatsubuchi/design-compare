@@ -1805,3 +1805,32 @@ func TestRunCLIUnknownSnakeCaseFlagHint(t *testing.T) {
 		t.Errorf("unrelated flag keeps original error, got %q", first)
 	}
 }
+
+func TestRunCLIParseErrorParamHints(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"mcp name as flag", []string{"--mode", "strict", "--image_path_a", "a.png", "--image_b", "b.png"}, "hint: CLI flag is --image-a\n"},
+		{"mcp name as positional", []string{"--mode", "strict", "min_match=90"}, "hint: CLI flag is --min-match\n"},
+		{"unknown flag", []string{"--mode", "strict", "--bogus"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := runCLIWithIO(tc.args, strings.NewReader(""), &stdout, &stderr); code != exitError {
+				t.Fatalf("exit=%d want %d", code, exitError)
+			}
+			got := stderr.String()
+			if tc.want == "" {
+				if strings.Contains(got, "hint:") {
+					t.Errorf("unexpected hint: %q", got)
+				}
+				return
+			}
+			if !strings.Contains(got, tc.want) {
+				t.Errorf("stderr missing %q: %q", tc.want, got)
+			}
+		})
+	}
+}
