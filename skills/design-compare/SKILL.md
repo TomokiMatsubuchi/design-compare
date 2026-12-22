@@ -57,6 +57,8 @@ Keys are `w` / `h` — **not** `width` / `height`. Save the array to `$RUN/figma
 
 See [README §2](../../README.md) ("Figma 側（FigmaNode）" table) for the full field definitions.
 
+If the Figma tool returns only parent-relative `x` / `y`, convert them to absolute coordinates by adding the parent's absolute `x` / `y` (starting from the root) before passing them. A `parent` that matches no `id` is reported in `unresolved_parent_refs`, and that node is compared in raw px (counted in `absolute_mode_pairs`, which also includes root nodes); as in Step 6, verification is not complete until `unresolved_parent_refs` is empty.
+
 **Coordinate origin — align the frame origin with the Web document origin:** a root node (no `parent`) is compared in raw px (absolute mode; `absolute_tolerance_px` applies), not as a ratio of a parent box. If you pass Figma canvas coordinates as-is, the frame's canvas offset (often far from 0,0) becomes a false mismatch against the Web node's document coordinates. Rebase the coordinates so the frame origin is the shared origin — e.g. set the root node's `x` / `y` to `0` (subtract the frame's canvas offset) — mirroring Step 2's rule that every Web node lives in one shared absolute space.
 
 ### Step 2: Gather Web Implementation Data
