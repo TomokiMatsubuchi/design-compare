@@ -2386,6 +2386,58 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 	})
 
+	t.Run("LayoutFile_JSONObjectRejectedWithPathParam", func(t *testing.T) {
+		dir := t.TempDir()
+		wrapped := filepath.Join(dir, "wrapped.json")
+		if err := os.WriteFile(wrapped, []byte("\uFEFF"+`{"nodes":[]}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		webOK := `[{"selector":"#c","x":0,"y":0,"w":10,"h":10}]`
+		figmaOK := `[{"id":"1","name":"c","x":0,"y":0,"w":10,"h":10}]`
+
+		cases := []struct {
+			name string
+			args map[string]any
+			want []string
+		}{
+			{
+				name: "layout_tree_figma",
+				args: map[string]any{"mode": "layout_tree", "figma_layout_path": wrapped, "web_layout": webOK},
+				want: []string{"figma_layout_path must be a JSON array of node objects", `[{"id"`},
+			},
+			{
+				name: "layout_tree_web",
+				args: map[string]any{"mode": "layout_tree", "figma_layout": figmaOK, "web_layout_path": wrapped},
+				want: []string{"web_layout_path must be a JSON array of node objects", `[{"selector"`},
+			},
+			{
+				name: "layout_integrity_web",
+				args: map[string]any{"mode": "layout_integrity", "web_layout_path": wrapped},
+				want: []string{"web_layout_path must be a JSON array of node objects", `[{"selector"`},
+			},
+		}
+
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				res, err := compareDesignHandler(context.Background(), mcp.CallToolRequest{
+					Params: mcp.CallToolParams{Arguments: c.args},
+				})
+				if err != nil {
+					t.Fatalf("handler failed: %v", err)
+				}
+				if !res.IsError {
+					t.Fatal("expected IsError for JSON object layout file")
+				}
+				got := res.Content[0].(mcp.TextContent).Text
+				for _, want := range c.want {
+					if !strings.Contains(got, want) {
+						t.Errorf("got %q, want substring %q", got, want)
+					}
+				}
+			})
+		}
+	})
+
 	// =================================================================
 	// 2.12f. layout_tree モード: 形状エラーは内部型名を出さず配列形式を案内する
 	// =================================================================

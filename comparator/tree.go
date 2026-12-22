@@ -911,10 +911,10 @@ func layoutFieldTypeError(key string, typeErr *json.UnmarshalTypeError) error {
 }
 
 // layoutNodeExampleJSON は key ごとの最小ノード object 例を返す。エラー文面に
-// 1 例だけ添えて、配列形式の作り直し方を伝える。呼び出し元は figma_layout と
-// web_layout だけなので、figma_layout 以外は web_layout の例を返す。
+// 1 例だけ添えて、配列形式の作り直し方を伝える。呼び出し元は figma_layout /
+// web_layout とその _path だけなので、figma 側以外は web_layout の例を返す。
 func layoutNodeExampleJSON(key string) string {
-	if key == "figma_layout" {
+	if key == "figma_layout" || key == "figma_layout_path" {
 		return `{"id":"1","name":"header","x":0,"y":0,"w":100,"h":50}`
 	}
 	return `{"selector":"#header","x":0,"y":0,"w":100,"h":50}`

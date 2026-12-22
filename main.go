@@ -485,6 +485,10 @@ func resolveLayoutInput(inlineValue, pathValue, inlineParam, pathParam string) (
 		if err != nil {
 			return "", err
 		}
+		// 後段の parse はインライン引数名しか知らないため、path 名で返せるここで拒否する。
+		if comparator.IsJSONObjectPayload(string(data)) {
+			return "", comparator.JSONArrayRequiredError(pathParam)
+		}
 		return string(data), nil
 	default:
 		return "", fmt.Errorf("either %s or %s is required (an empty string is treated as not specified)", inlineParam, pathParam)

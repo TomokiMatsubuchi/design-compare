@@ -660,6 +660,37 @@ func TestRunCLILayoutInlineAndFileConflict(t *testing.T) {
 	}
 }
 
+func TestRunCLILayoutFileObjectNamesFileFlag(t *testing.T) {
+	tmp := t.TempDir()
+	wrapped := filepath.Join(tmp, "wrapped.json")
+	if err := os.WriteFile(wrapped, []byte(`{"nodes":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	web := `[{"selector":".a","x":0,"y":0,"w":10,"h":10}]`
+
+	cases := []struct {
+		flag string
+		args []string
+	}{
+		{"--figma-layout-file", []string{"--mode", "layout_tree", "--figma-layout-file", wrapped, "--web-layout", web}},
+		{"--web-layout-file", []string{"--mode", "layout_integrity", "--web-layout-file", wrapped}},
+	}
+	for _, c := range cases {
+		var stdout, stderr bytes.Buffer
+		code := runCLIWithIO(c.args, strings.NewReader(""), &stdout, &stderr)
+		if code != exitError {
+			t.Fatalf("%s: expected exit 1, got %d stderr=%s", c.flag, code, stderr.String())
+		}
+		errOut := stderr.String()
+		if !strings.Contains(errOut, c.flag+" must be a JSON array of node objects") {
+			t.Errorf("%s: expected error naming the file flag, got %q", c.flag, errOut)
+		}
+		if strings.Contains(errOut, "hint:") {
+			t.Errorf("%s: error already names the flag, got extra hint %q", c.flag, errOut)
+		}
+	}
+}
+
 func TestRunCLIErrorExit(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := runCLIWithIO([]string{"--mode", "strict"}, strings.NewReader(""), &stdout, &stderr)
