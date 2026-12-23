@@ -103,7 +103,7 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
           [Type.String(), Type.Array(Type.Record(Type.String(), Type.Any()))],
           {
             description:
-              "Inline JSON Figma node list for layout_tree; mutually exclusive with figma_layout_path. A native JSON array is also accepted and marshaled to the same string form. A single JSON object is not accepted; wrap the nodes in [...]",
+              "Inline JSON Figma node list for layout_tree; mutually exclusive with figma_layout_path. A native JSON array is also accepted and marshaled to the same string form. A single JSON object is not accepted; wrap the nodes in [...]. The layout JSON must be at most 32 MiB (33554432 bytes); larger input is rejected",
           },
         ),
       ),
@@ -112,20 +112,20 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
           [Type.String(), Type.Array(Type.Record(Type.String(), Type.Any()))],
           {
             description:
-              "Inline JSON Web DOM node list for layout_tree and layout_integrity; mutually exclusive with web_layout_path. A native JSON array is also accepted and marshaled to the same string form. A single JSON object is not accepted; wrap the nodes in [...]",
+              "Inline JSON Web DOM node list for layout_tree and layout_integrity; mutually exclusive with web_layout_path. A native JSON array is also accepted and marshaled to the same string form. A single JSON object is not accepted; wrap the nodes in [...]. The layout JSON must be at most 32 MiB (33554432 bytes); larger input is rejected",
           },
         ),
       ),
       figma_layout_path: Type.Optional(
         Type.String({
           description:
-            "Trusted local path to Figma layout JSON for layout_tree; mutually exclusive with figma_layout",
+            "Trusted local path to Figma layout JSON for layout_tree; mutually exclusive with figma_layout. The layout JSON must be at most 32 MiB (33554432 bytes); larger input is rejected",
         }),
       ),
       web_layout_path: Type.Optional(
         Type.String({
           description:
-            "Trusted local path to Web layout JSON for layout_tree and layout_integrity; mutually exclusive with web_layout",
+            "Trusted local path to Web layout JSON for layout_tree and layout_integrity; mutually exclusive with web_layout. The layout JSON must be at most 32 MiB (33554432 bytes); larger input is rejected",
         }),
       ),
       viewport_preset: Type.Optional(

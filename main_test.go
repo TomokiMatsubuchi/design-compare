@@ -9162,6 +9162,36 @@ func TestImageParamDescriptionsStateFormatsAndSizeLimit(t *testing.T) {
 	}
 }
 
+// TestLayoutParamDescriptionsStateSizeLimit は 4 つのレイアウトパラメータの
+// 説明文に maxLayoutJSONBytes の上限が明記されていることを確認する (Issue #1390)。
+// 同じ文言は Pi 拡張スキーマにも重複しており、そちらは
+// extensions/design-compare/mcp-client.test.ts で固定している。
+func TestLayoutParamDescriptionsStateSizeLimit(t *testing.T) {
+	want := fmt.Sprintf("The layout JSON must be at most %d MiB (%d bytes); larger input is rejected", maxLayoutJSONBytes>>20, maxLayoutJSONBytes)
+
+	props := newCompareDesignTool().InputSchema.Properties
+	for _, param := range []string{"figma_layout", "web_layout", "figma_layout_path", "web_layout_path"} {
+		raw, ok := props[param]
+		if !ok {
+			t.Errorf("InputSchema.Properties missing %q", param)
+			continue
+		}
+		schema, ok := raw.(map[string]any)
+		if !ok {
+			t.Errorf("InputSchema.Properties[%q] has type %T, want map[string]any", param, raw)
+			continue
+		}
+		desc, ok := schema["description"].(string)
+		if !ok {
+			t.Errorf("InputSchema.Properties[%q][\"description\"] has type %T, want string", param, schema["description"])
+			continue
+		}
+		if !strings.Contains(desc, want) {
+			t.Errorf("%s description missing %q; got %q", param, want, desc)
+		}
+	}
+}
+
 // TestMCPInitializeIncludesModeInstructions は initialize 応答の instructions に
 // モード使い分け指針が含まれることを確認する (Issue #243)。
 func TestMCPInitializeIncludesModeInstructions(t *testing.T) {

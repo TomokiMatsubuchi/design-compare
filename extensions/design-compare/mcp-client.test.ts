@@ -169,6 +169,26 @@ test("index.ts image parameters state the supported formats and the per-side 819
   assert.equal(countOccurrences(source, sizeLimit), 4, "each image parameter needs its own size-limit sentence");
 });
 
+test("index.ts layout parameters state the 32 MiB layout JSON limit", () => {
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "index.ts"), "utf-8");
+  const ordered = ["figma_layout", "web_layout", "figma_layout_path", "web_layout_path", "viewport_preset"];
+  const limitSentence = "The layout JSON must be at most 32 MiB (33554432 bytes); larger input is rejected";
+  const sliceFor = (name: string): string => {
+    const marker = `${name}: Type.Optional(`;
+    const start = source.indexOf(marker);
+    assert.ok(start >= 0, `${name} must be declared as ${name}: Type.Optional(`);
+    const next = ordered[ordered.indexOf(name) + 1];
+    const end = next === undefined ? source.length : source.indexOf(`${next}: Type.Optional(`, start);
+    assert.ok(end > start, `${name} must be followed by ${next}`);
+    return source.slice(start, end);
+  };
+
+  for (const name of ordered.slice(0, 4)) {
+    const slice = sliceFor(name);
+    assert.ok(slice.includes(limitSentence), `${name} must state ${JSON.stringify(limitSentence)}`);
+  }
+});
+
 // The native-array forwarding tests below bypass the Pi schema (they call
 // callCompareDesign directly), so pin the schema declarations themselves:
 // figma_layout/web_layout and ignore_nodes/ignore_region must each accept a
