@@ -708,6 +708,24 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 	})
 
+	// 末尾 '*' は先頭記号を落としても照合するため、'.ad-*' は '#ad-…' も除外し unmatched にも出ない (Issue #1393)。
+	t.Run("ignore_nodes_prefix_ignores_marker", func(t *testing.T) {
+		web := `[{"selector":"#ad-top","x":0,"y":0,"w":10,"h":10},{"selector":".ad-top","x":0,"y":0,"w":10,"h":10},{"selector":"ad-top","x":0,"y":0,"w":10,"h":10},{"selector":".content","x":0,"y":0,"w":10,"h":10}]`
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{".ad-*"}, nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"web:#ad-top", "web:.ad-top", "web:ad-top"}; !stringSlicesEqual(res.IgnoredNodes, want) {
+			t.Fatalf("IgnoredNodes=%v want %v", res.IgnoredNodes, want)
+		}
+		if res.IgnoredCount != 3 {
+			t.Fatalf("IgnoredCount=%d want 3", res.IgnoredCount)
+		}
+		if len(res.UnmatchedIgnores) != 0 {
+			t.Fatalf("UnmatchedIgnores=%v want empty", res.UnmatchedIgnores)
+		}
+	})
+
 	t.Run("ignore_region_by_center", func(t *testing.T) {
 		web := `[{"selector":"#page","x":0,"y":0,"w":100,"h":50},{"selector":"#wide","x":0,"y":0,"w":900,"h":50}]`
 		// #wide center is (450, 25)
