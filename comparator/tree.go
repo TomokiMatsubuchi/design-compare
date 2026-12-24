@@ -632,7 +632,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 	details = append(details, mismatchDetails...)
 	details = append(details, extraWebDetails...)
 	if absoluteModePairs > 0 {
-		details = append(details, fmt.Sprintf("%d pairs were compared in absolute pixel space (no usable parent); tolerance applies to pixel units there; set absolute_tolerance_px to tune it", absoluteModePairs))
+		details = append(details, fmt.Sprintf("%d pair(s) were compared in absolute pixel space (no usable parent); tolerance applies to pixel units there; set absolute_tolerance_px to tune it", absoluteModePairs))
 	}
 	details = append(details, LimitMatchedPairDetails(matchedPairDetails, maxMatched)...)
 

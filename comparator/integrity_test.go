@@ -1631,9 +1631,12 @@ func TestCheckLayoutIntegritySummaryStatesSlop(t *testing.T) {
 	if res.Status != "success" || res.IssueCount != 0 {
 		t.Fatalf("0.5px overflow must stay success, got %#v", res)
 	}
-	want := "Found 0 layout issues. Edges within 1.0 CSS px of a boundary are treated as sub-pixel rounding and are not reported."
+	want := "Found 0 layout issue(s). Edges within 1.0 CSS px of a boundary are treated as sub-pixel rounding and are not reported."
 	if len(res.Details) == 0 || !strings.Contains(res.Details[0], want) {
 		t.Errorf("details[0] missing slop note: %v", res.Details)
+	}
+	if len(res.Details) == 0 || !strings.HasPrefix(res.Details[0], "Checked 2 node(s) at viewport ") {
+		t.Errorf("details[0] missing node count: %v", res.Details)
 	}
 }
 

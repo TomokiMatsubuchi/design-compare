@@ -151,7 +151,7 @@ func TestLayoutTree_AbsoluteModePairs(t *testing.T) {
 	const tolerance = 0.15
 	const passRate = 98.0
 	wantNote := func(n int) string {
-		return fmt.Sprintf("%d pairs were compared in absolute pixel space (no usable parent); tolerance applies to pixel units there; set absolute_tolerance_px to tune it", n)
+		return fmt.Sprintf("%d pair(s) were compared in absolute pixel space (no usable parent); tolerance applies to pixel units there; set absolute_tolerance_px to tune it", n)
 	}
 
 	t.Run("parentless_roots", func(t *testing.T) {
