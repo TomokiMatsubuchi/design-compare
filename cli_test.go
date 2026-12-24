@@ -359,6 +359,7 @@ func TestParseCLIArgsIgnoreNodesJSONArray(t *testing.T) {
 	for name, value := range map[string]string{
 		"broken_json":     `["#ad"`,
 		"non_string_item": `["#ad",1]`,
+		"null_item":       `["#ad",null]`,
 	} {
 		t.Run(name+"_is_rejected", func(t *testing.T) {
 			var stderr bytes.Buffer
@@ -366,6 +367,58 @@ func TestParseCLIArgsIgnoreNodesJSONArray(t *testing.T) {
 				t.Fatalf("parseCLIArgs(%q) must fail", value)
 			} else if !strings.Contains(err.Error(), "--ignore-nodes") {
 				t.Errorf("error should name the flag, got %q", err)
+			} else if !strings.Contains(err.Error(), "comma-separated") {
+				t.Errorf("error should suggest the comma-separated form, got %q", err)
+			}
+		})
+	}
+}
+
+// TestParseCLIArgsIgnoreRegionJSONArray は --ignore-region が JSON 文字列配列でも
+// 受け付けられ、[]string として toolArgs に載ることを固定する (Issue #1409)。
+// '[' で始まる値は JSON 配列として読む前提なので、壊れた JSON・非文字列要素・
+// null 要素は黙って文字列扱いにせず、セミコロン区切り形式を案内するエラーにする。
+func TestParseCLIArgsIgnoreRegionJSONArray(t *testing.T) {
+	t.Run("json_array_becomes_string_slice", func(t *testing.T) {
+		var stderr bytes.Buffer
+		got, _, err := parseCLIArgs([]string{"--mode", "layout_tree", "--ignore-region", ` ["0,0,4,8", "10,0,4,8"] `}, io.Discard, &stderr)
+		if err != nil {
+			t.Fatalf("parseCLIArgs: %v", err)
+		}
+		list, ok := got["ignore_region"].([]string)
+		if !ok {
+			t.Fatalf("ignore_region=%v, want []string", got["ignore_region"])
+		}
+		want := []string{"0,0,4,8", "10,0,4,8"}
+		if len(list) != len(want) || list[0] != want[0] || list[1] != want[1] {
+			t.Errorf("ignore_region=%v, want %v", list, want)
+		}
+	})
+
+	t.Run("semicolon_string_stays_string", func(t *testing.T) {
+		var stderr bytes.Buffer
+		got, _, err := parseCLIArgs([]string{"--mode", "layout_tree", "--ignore-region", "0,0,4,8;10,0,4,8"}, io.Discard, &stderr)
+		if err != nil {
+			t.Fatalf("parseCLIArgs: %v", err)
+		}
+		if got["ignore_region"] != "0,0,4,8;10,0,4,8" {
+			t.Errorf("ignore_region=%v, want the semicolon-separated string", got["ignore_region"])
+		}
+	})
+
+	for name, value := range map[string]string{
+		"broken_json":     `["0,0,4,8"`,
+		"non_string_item": `[0,0,4,8]`,
+		"null_item":       `["0,0,4,8",null]`,
+	} {
+		t.Run(name+"_is_rejected", func(t *testing.T) {
+			var stderr bytes.Buffer
+			if _, _, err := parseCLIArgs([]string{"--mode", "layout_tree", "--ignore-region", value}, io.Discard, &stderr); err == nil {
+				t.Fatalf("parseCLIArgs(%q) must fail", value)
+			} else if !strings.Contains(err.Error(), "--ignore-region") {
+				t.Errorf("error should name the flag, got %q", err)
+			} else if !strings.Contains(err.Error(), "semicolon-separated") {
+				t.Errorf("error should suggest the semicolon-separated form, got %q", err)
 			}
 		})
 	}
@@ -398,6 +451,65 @@ func TestRunCLIIgnoreNodesJSONArray(t *testing.T) {
 	ignored, _ := result["ignored_nodes"].([]any)
 	if len(ignored) != 2 || ignored[0] != "figma:2" || ignored[1] != "web:.ad" {
 		t.Errorf("ignored_nodes=%v, want [figma:2 web:.ad]", result["ignored_nodes"])
+	}
+}
+
+// TestRunCLIIgnoreRegionJSONArray は --ignore-region の JSON 配列が layout_tree の
+// 比較まで届き、指定した領域内のノードが ignored_nodes として除外されることを固定する
+// (Issue #1409)。
+func TestRunCLIIgnoreRegionJSONArray(t *testing.T) {
+	figma := `[{"id":"1","name":"a","x":0,"y":0,"w":10,"h":10},{"id":"2","name":"ad","x":100,"y":0,"w":10,"h":10}]`
+	web := `[{"selector":".a","x":0,"y":0,"w":10,"h":10},{"selector":".ad","x":50,"y":0,"w":10,"h":10}]`
+
+	var stdout, stderr bytes.Buffer
+	code := runCLIWithIO([]string{
+		"--mode", "layout_tree",
+		"--figma-layout", figma,
+		"--web-layout", web,
+		"--ignore-region", `["100,0,10,10","50,0,10,10"]`,
+	}, strings.NewReader(""), &stdout, &stderr)
+	if code != exitSuccess {
+		t.Fatalf("exit=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
+	}
+	var result map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, stdout.String())
+	}
+	if result["status"] != "success" {
+		t.Errorf("status=%v, want success", result["status"])
+	}
+	ignored, _ := result["ignored_nodes"].([]any)
+	if len(ignored) != 2 || ignored[0] != "figma:2" || ignored[1] != "web:.ad" {
+		t.Errorf("ignored_nodes=%v, want [figma:2 web:.ad]", result["ignored_nodes"])
+	}
+}
+
+// TestRunCLIIgnoreNodesJSONArrayIssue1409 は Issue #1409 の最小再現。マーカーなしの
+// ignore エントリ "card" が Figma ノード名 "card" と Web セレクタ "#card" の両方に
+// 一致して両側1ノードずつが除外され、ignored_count=2・unmatched_ignores 省略になる。
+// 全ノード除外で status は "skipped" となり exit success ではないため、ここでは
+// exit code を assert しない。
+func TestRunCLIIgnoreNodesJSONArrayIssue1409(t *testing.T) {
+	figma := `[{"id":"a","name":"card","x":0,"y":0,"w":400,"h":300}]`
+	web := `[{"selector":"#card","x":0,"y":0,"w":400,"h":300}]`
+
+	var stdout, stderr bytes.Buffer
+	runCLIWithIO([]string{
+		"--mode", "layout_tree",
+		"--figma-layout", figma,
+		"--web-layout", web,
+		"--ignore-nodes", `["card"]`,
+	}, strings.NewReader(""), &stdout, &stderr)
+
+	var result map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
+		t.Fatalf("stdout is not JSON: %v\nstderr=%s\n%s", err, stderr.String(), stdout.String())
+	}
+	if _, ok := result["unmatched_ignores"]; ok {
+		t.Errorf("unmatched_ignores should be absent, got %v", result["unmatched_ignores"])
+	}
+	if ignoredCount, _ := result["ignored_count"].(float64); ignoredCount != 2 {
+		t.Errorf("ignored_count=%v, want 2", result["ignored_count"])
 	}
 }
 

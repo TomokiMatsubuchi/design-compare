@@ -490,7 +490,7 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	maxDiff := fs.Int("max-diff-pixels", 0, "Maximum differing pixels for strict (maps to max_diff_pixels)")
 	includeAA := fs.Bool("include-aa", false, "Count anti-aliased pixels as diffs in strict mode (maps to include_aa)")
 	var ignoreRegion onceString
-	fs.Var(&ignoreRegion, "ignore-region", "Semicolon-separated x,y,w,h regions to ignore (specify once; join multiple regions with ';')")
+	fs.Var(&ignoreRegion, "ignore-region", "Semicolon-separated x,y,w,h regions to ignore, or a JSON array of \"x,y,w,h\" strings (maps to ignore_region; specify once, join multiple regions with ';')")
 	generateDiff := fs.Bool("generate-diff", true, "Whether to generate a diff image")
 	viewportPreset := fs.String("viewport-preset", "", "Viewport preset for layout_integrity: ipad_portrait or ipad_landscape (maps to viewport_preset)")
 	viewportWidth := fs.Float64("viewport-width", 0, "CSS viewport width for layout_integrity (maps to viewport_width)")
@@ -542,7 +542,7 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 
 	toolArgs := make(map[string]any)
 	// fs.Visit のコールバックはエラーを返せないので、値の解釈エラーは変数に預けて後段で返す。
-	var ignoreNodesErr error
+	var ignoreListErr error
 	var emptyFlagErr error
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
@@ -592,7 +592,14 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 		case "include-aa":
 			toolArgs["include_aa"] = *includeAA
 		case "ignore-region":
-			toolArgs["ignore_region"] = ignoreRegion.val
+			val, err := ignoreListValue("--ignore-region", "semicolon-separated", ignoreRegion.val)
+			if err != nil {
+				if ignoreListErr == nil {
+					ignoreListErr = err
+				}
+				return
+			}
+			toolArgs["ignore_region"] = val
 		case "generate-diff":
 			toolArgs["generate_diff"] = *generateDiff
 		case "viewport-preset":
@@ -602,9 +609,11 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 		case "viewport-height":
 			toolArgs["viewport_height"] = *viewportHeight
 		case "ignore-nodes":
-			val, err := ignoreNodesValue(ignoreNodes.val)
+			val, err := ignoreListValue("--ignore-nodes", "comma-separated", ignoreNodes.val)
 			if err != nil {
-				ignoreNodesErr = err
+				if ignoreListErr == nil {
+					ignoreListErr = err
+				}
 				return
 			}
 			toolArgs["ignore_nodes"] = val
@@ -633,9 +642,9 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 		fs.Usage()
 		return nil, cliOptions{}, emptyFlagErr
 	}
-	if ignoreNodesErr != nil {
+	if ignoreListErr != nil {
 		fs.Usage()
-		return nil, cliOptions{}, ignoreNodesErr
+		return nil, cliOptions{}, ignoreListErr
 	}
 	for _, tc := range []struct {
 		inlineFlag, fileFlag string
@@ -703,19 +712,26 @@ func (o *onceString) Set(s string) error {
 	return nil
 }
 
-// ignoreNodesValue は --ignore-nodes の値をツール引数向けに解釈する。
-// カンマ区切り文字列はそのまま返し、'[' で始まる値は JSON 文字列配列として
-// []string にする（compare_design の ignore_nodes と同じ入力互換, Issue #829）。
-// '[' で始まる以上は JSON 配列として読めるべきなので、壊れた JSON や
-// 非文字列要素は黙って文字列扱いにせず明示エラーにする。
-func ignoreNodesValue(raw string) (any, error) {
+// ignoreListValue は --ignore-nodes / --ignore-region の値をツール引数向けに解釈する。
+// 区切り文字列はそのまま返し、'[' で始まる値は JSON 文字列配列として []string にする
+// （compare_design の ignore_nodes / ignore_region と同じ入力互換, Issue #829, #1409）。
+// '[' で始まる以上は JSON 配列として読めるべきなので、壊れた JSON・非文字列要素・
+// null 要素は黙って文字列扱いにせず、区切り文字形式を案内するエラーにする。
+func ignoreListValue(flagName, sepHint, raw string) (any, error) {
 	trimmed := strings.TrimSpace(raw)
 	if !strings.HasPrefix(trimmed, "[") {
 		return raw, nil
 	}
-	var list []string
-	if err := json.Unmarshal([]byte(trimmed), &list); err != nil {
-		return nil, fmt.Errorf("--ignore-nodes: value starting with '[' must be a JSON array of strings: %v", err)
+	var ptrs []*string
+	if err := json.Unmarshal([]byte(trimmed), &ptrs); err != nil {
+		return nil, fmt.Errorf("%s: value starting with '[' must be a JSON array of strings (or pass a %s string): %v", flagName, sepHint, err)
+	}
+	list := make([]string, 0, len(ptrs))
+	for _, p := range ptrs {
+		if p == nil {
+			return nil, fmt.Errorf("%s: value starting with '[' must be a JSON array of strings (or pass a %s string): null element", flagName, sepHint)
+		}
+		list = append(list, *p)
 	}
 	return list, nil
 }
