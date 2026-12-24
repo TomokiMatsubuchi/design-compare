@@ -3629,7 +3629,7 @@ func TestVRTUnifiedCompare(t *testing.T) {
 				t.Fatalf("Expected summary + 2 kept issue details + omit line, got %d: %v", len(detailsCap), detailsCap)
 			}
 			summary, _ := detailsCap[0].(string)
-			if !strings.Contains(summary, "Found 3 layout issues") {
+			if !strings.Contains(summary, "Found 3 layout issue(s)") {
 				t.Errorf("Expected summary line first, got %v", detailsCap[0])
 			}
 			// 未適用注記は summary 行に連結されるため、切り詰めても issue の detail が残る。
