@@ -84,6 +84,9 @@ type LayoutIntegrityResult struct {
 	// UnresolvedParentRefs は parent が空でないのに有効な親として使えない参照
 	// （入力欠落・自己参照）。合否は変えず、layout_tree と同形式（Web: '…'）で通知する。
 	UnresolvedParentRefs []string `json:"unresolved_parent_refs,omitempty"`
+	// DuplicateIdentifiers は DuplicateWebSelectors と同じ対象を layout_tree と同形式
+	// （Web: '…'）で返す。status / issue_count は変えない。
+	DuplicateIdentifiers []string `json:"duplicate_node_identifiers,omitempty"`
 	// DuplicateWebSelectors は ignore 前の Web ノードで 2 回以上現れた selector。
 	// 親参照インデックスは layout_tree と同じく先勝ちのため、2 件目以降は親として
 	// 解決されない。合否（status / issue_count）は変えず、誤入力の気づきだけを与える。
@@ -241,6 +244,7 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 	// 走査対象は除外後の wNodes とし、除外済み親を誤って unresolved にしない
 	// （layout_tree の collectUnresolvedParentRefs と同方針）。
 	unresolvedParentRefs := collectUnresolvedParentRefs(nil, wNodes, nil, indexWebNodesBySelector(allWebNodes))
+	duplicateIdentifiers := collectDuplicateIdentifiers(nil, allWebNodes)
 	duplicateWebSelectors := collectDuplicateWebSelectors(allWebNodes)
 
 	// ignore 後の候補に対し、layout_tree と同じ過半数ゼロ幾何の警告を付ける。
@@ -258,6 +262,7 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 		UnmatchedIgnores:         unmatchedIgnores,
 		UnmatchedIgnoreRegions:   unmatchedIgnoreRegions,
 		UnresolvedParentRefs:     unresolvedParentRefs,
+		DuplicateIdentifiers:     duplicateIdentifiers,
 		DuplicateWebSelectors:    duplicateWebSelectors,
 		DuplicateSelectors:       duplicateWebSelectors,
 		ParsedNodes:              totalNodes,

@@ -1202,6 +1202,13 @@ func TestLayoutIntegrity_DuplicateWebSelectors(t *testing.T) {
 		if len(unique.DuplicateSelectors) != 0 {
 			t.Errorf("Expected no duplicate_selectors for unique selectors, got %v", unique.DuplicateSelectors)
 		}
+		// Issue #1424: duplicate_node_identifiers は layout_tree と同じ Web: '…' 形式。
+		if len(dup.DuplicateIdentifiers) != 1 || dup.DuplicateIdentifiers[0] != "Web: '.card'" {
+			t.Errorf("Expected duplicate_node_identifiers=[Web: '.card'], got %v", dup.DuplicateIdentifiers)
+		}
+		if len(unique.DuplicateIdentifiers) != 0 {
+			t.Errorf("Expected no duplicate_node_identifiers for unique selectors, got %v", unique.DuplicateIdentifiers)
+		}
 		if dup.Status != unique.Status || dup.IssueCount != unique.IssueCount {
 			t.Errorf("Expected status / issue_count unchanged (dup=%s/%d unique=%s/%d)",
 				dup.Status, dup.IssueCount, unique.Status, unique.IssueCount)
@@ -1272,6 +1279,9 @@ func TestLayoutIntegrity_DuplicateWebSelectors(t *testing.T) {
 		}
 		if len(res.DuplicateWebSelectors) != 1 || res.DuplicateWebSelectors[0] != ".ad" {
 			t.Errorf("Expected duplicate_web_selectors=[.ad] after ignore, got %v", res.DuplicateWebSelectors)
+		}
+		if len(res.DuplicateIdentifiers) != 1 || res.DuplicateIdentifiers[0] != "Web: '.ad'" {
+			t.Errorf("Expected duplicate_node_identifiers=[Web: '.ad'] after ignore, got %v", res.DuplicateIdentifiers)
 		}
 	})
 }
