@@ -1027,7 +1027,7 @@ func TestMaxImageDimensionLimit(t *testing.T) {
 		if err == nil {
 			t.Fatal("Expected an error for an oversized image (8193x1), got nil")
 		}
-		want := wantHeaderSizeError("design image", maxImageDimension+1, 1)
+		want := wantHeaderSizeError("image A", maxImageDimension+1, 1)
 		if err.Error() != want {
 			t.Errorf("Expected error %q, got %q", want, err.Error())
 		}
@@ -1374,7 +1374,7 @@ func TestRunPixelMatch_PreDecodeSizeLimit(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected RunPixelMatch to reject oversized design image")
 		}
-		if got, want := err.Error(), wantHeaderSizeError("design image", maxImageDimension+1, 1); got != want {
+		if got, want := err.Error(), wantHeaderSizeError("image A", maxImageDimension+1, 1); got != want {
 			t.Errorf("RunPixelMatch A error: got %q want %q", got, want)
 		}
 
@@ -1382,7 +1382,7 @@ func TestRunPixelMatch_PreDecodeSizeLimit(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected RunPixelMatch to reject oversized web screenshot")
 		}
-		if got, want := err.Error(), wantHeaderSizeError("web screenshot", maxImageDimension+1, 1); got != want {
+		if got, want := err.Error(), wantHeaderSizeError("image B", maxImageDimension+1, 1); got != want {
 			t.Errorf("RunPixelMatch B error: got %q want %q", got, want)
 		}
 	})
@@ -1394,7 +1394,7 @@ func TestRunPixelMatch_PreDecodeSizeLimit(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected RunPixelMatch to reject image over total pixel limit")
 		}
-		if got, want := err.Error(), wantSizeLimitError("design image", 8000, 7000); got != want {
+		if got, want := err.Error(), wantSizeLimitError("image A", 8000, 7000); got != want {
 			t.Errorf("RunPixelMatch pixel-limit error: got %q want %q", got, want)
 		}
 	})
@@ -1417,7 +1417,7 @@ func TestRunPixelMatch_BombPNG(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected RunPixelMatch to reject bomb design image")
 	}
-	if got, want := err.Error(), wantHeaderSizeError("design image", 40000, 40000); got != want {
+	if got, want := err.Error(), wantHeaderSizeError("image A", 40000, 40000); got != want {
 		t.Errorf("RunPixelMatch A error: got %q want %q", got, want)
 	}
 
@@ -1425,7 +1425,7 @@ func TestRunPixelMatch_BombPNG(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected RunPixelMatch to reject bomb web screenshot")
 	}
-	if got, want := err.Error(), wantHeaderSizeError("web screenshot", 40000, 40000); got != want {
+	if got, want := err.Error(), wantHeaderSizeError("image B", 40000, 40000); got != want {
 		t.Errorf("RunPixelMatch B error: got %q want %q", got, want)
 	}
 }
