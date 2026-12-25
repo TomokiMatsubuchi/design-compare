@@ -687,6 +687,21 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 		fs.Usage()
 		return nil, opts, fmt.Errorf("--mode is empty (valid modes: layout_tree, perceptual, strict, layout_integrity); see --help")
 	}
+	// インライン JSON 用フラグへのファイルパス誤指定は、後段だと原因の分からない
+	// JSON パースエラーになるため、ここで正しいフラグを案内する (Issue #1441)。
+	// "-" は resolveStdinFlags が stdin として扱うので対象外。
+	for _, tc := range []struct{ inlineFlag, value, fileFlag, pathKey string }{
+		{"--figma-layout", *figmaLayout, "--figma-layout-file", "figma_layout_path"},
+		{"--web-layout", *webLayout, "--web-layout-file", "web_layout_path"},
+	} {
+		trimmed := strings.TrimSpace(tc.value)
+		if tc.value == "-" || strings.HasPrefix(trimmed, "[") || strings.HasPrefix(trimmed, "{") {
+			continue
+		}
+		if info, err := os.Stat(tc.value); err == nil && !info.IsDir() {
+			return nil, cliOptions{}, fmt.Errorf("%s looks like a file path; use %s (%s)", tc.inlineFlag, tc.fileFlag, tc.pathKey)
+		}
+	}
 	return toolArgs, opts, nil
 }
 

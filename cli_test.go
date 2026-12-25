@@ -803,6 +803,70 @@ func TestRunCLILayoutFileObjectNamesFileFlag(t *testing.T) {
 	}
 }
 
+// TestRunCLILayoutInlineFlagRejectsFilePath は --figma-layout / --web-layout に
+// 既存ファイルのパスを渡すと、ファイル用フラグを案内して exit 1 になることを固定する。
+// 存在しないパスとディレクトリは従来どおり JSON パースエラーになる (Issue #1441)。
+func TestRunCLILayoutInlineFlagRejectsFilePath(t *testing.T) {
+	figma := `[{"id":"1","name":"a","x":0,"y":0,"w":10,"h":10}]`
+	web := `[{"selector":".a","x":0,"y":0,"w":10,"h":10}]`
+	tmp := t.TempDir()
+	path := filepath.Join(tmp, "web.json")
+	if err := os.WriteFile(path, []byte(web), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(tmp, "missing.json")
+	const figmaMsg = "--figma-layout looks like a file path; use --figma-layout-file (figma_layout_path)"
+	const webMsg = "--web-layout looks like a file path; use --web-layout-file (web_layout_path)"
+
+	cases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"figma_file", []string{"--mode", "layout_tree", "--figma-layout", path, "--web-layout-file", path}, figmaMsg},
+		{"web_file", []string{"--mode", "layout_tree", "--figma-layout", figma, "--web-layout", path}, webMsg},
+		{"web_file_layout_integrity", []string{"--mode", "layout_integrity", "--web-layout", path}, webMsg},
+		{"figma_missing", []string{"--mode", "layout_tree", "--figma-layout", missing, "--web-layout", web}, "invalid character"},
+		{"web_missing", []string{"--mode", "layout_tree", "--figma-layout", figma, "--web-layout", missing}, "invalid character"},
+		{"figma_directory", []string{"--mode", "layout_tree", "--figma-layout", tmp, "--web-layout", web}, "invalid character"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := runCLIWithIO(c.args, strings.NewReader(""), &stdout, &stderr)
+			if code != exitError {
+				t.Fatalf("exit=%d, want %d (stderr=%s stdout=%s)", code, exitError, stderr.String(), stdout.String())
+			}
+			if stdout.Len() != 0 {
+				t.Errorf("stdout must stay empty on error, got %s", stdout.String())
+			}
+			errOut := stderr.String()
+			if !strings.Contains(errOut, c.want) {
+				t.Errorf("stderr should contain %q, got %q", c.want, errOut)
+			}
+			if c.want == "invalid character" && strings.Contains(errOut, "looks like a file path") {
+				t.Errorf("only existing files should get the file flag guidance, got %q", errOut)
+			}
+		})
+	}
+}
+
+// TestRunCLILayoutInlineDashIgnoresFileNamedDash は、カレントに "-" という名前の
+// ファイルがあっても --web-layout - が stdin から読まれることを固定する (Issue #1441)。
+func TestRunCLILayoutInlineDashIgnoresFileNamedDash(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("-", []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	web := `[{"selector":".a","x":0,"y":0,"w":10,"h":10}]`
+
+	var stdout, stderr bytes.Buffer
+	code := runCLIWithIO([]string{"--mode", "layout_integrity", "--web-layout", "-"}, strings.NewReader(web), &stdout, &stderr)
+	if code != exitSuccess {
+		t.Fatalf("exit=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
+	}
+}
+
 func TestRunCLIErrorExit(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := runCLIWithIO([]string{"--mode", "strict"}, strings.NewReader(""), &stdout, &stderr)
