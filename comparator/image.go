@@ -238,7 +238,7 @@ func decodeImageError(what string, err error) error {
 // 10 番目は画像矩形と交差するが完全には収まらない ignoreRegions の "x,y,w,h"
 // リスト (クリップされて意図より狭くマスクされた領域、Issue #1059)。
 func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff, includeAA bool, ignoreRegions []Region) (float64, int, int, string, []string, string, []DiffRegion, int, []string, []string, error) {
-	if err := ValidateImageSizeLimit(imgABytes, "design image"); err != nil {
+	if err := ValidateImageSizeLimit(imgABytes, "image A"); err != nil {
 		return 0, 0, 0, "", nil, "", nil, 0, nil, nil, err
 	}
 	imgA, _, err := image.Decode(bytes.NewReader(imgABytes))
@@ -246,7 +246,7 @@ func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff,
 		return 0, 0, 0, "", nil, "", nil, 0, nil, nil, decodeImageError("image A", err)
 	}
 
-	if err := ValidateImageSizeLimit(imgBBytes, "web screenshot"); err != nil {
+	if err := ValidateImageSizeLimit(imgBBytes, "image B"); err != nil {
 		return 0, 0, 0, "", nil, "", nil, 0, nil, nil, err
 	}
 	imgB, _, err := image.Decode(bytes.NewReader(imgBBytes))
