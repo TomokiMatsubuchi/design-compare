@@ -922,6 +922,11 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		if !ok || len(dupSels) != 1 || dupSels[0] != ".card" {
 			t.Errorf("Expected duplicate_selectors=[.card], got %v", result["duplicate_selectors"])
 		}
+		// Issue #1424: layout_integrity でも duplicate_node_identifiers を返す。
+		dups, ok := result["duplicate_node_identifiers"].([]interface{})
+		if !ok || len(dups) != 1 || dups[0] != "Web: '.card'" {
+			t.Errorf("Expected duplicate_node_identifiers=[Web: '.card'], got %v", result["duplicate_node_identifiers"])
+		}
 
 		// 重複がない入力ではフィールド自体を返さない。
 		uniqueReq := mcp.CallToolRequest{
@@ -943,6 +948,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 		if _, ok := uniqueResult["duplicate_selectors"]; ok {
 			t.Errorf("duplicate_selectors should be omitted when empty: %v", uniqueResult["duplicate_selectors"])
+		}
+		if _, ok := uniqueResult["duplicate_node_identifiers"]; ok {
+			t.Errorf("duplicate_node_identifiers should be omitted when empty: %v", uniqueResult["duplicate_node_identifiers"])
 		}
 	})
 

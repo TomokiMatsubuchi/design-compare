@@ -1617,6 +1617,11 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		if len(integrityResult.UnresolvedParentRefs) > 0 {
 			responseMap["unresolved_parent_refs"] = integrityResult.UnresolvedParentRefs
 		}
+		// 重複した Web selector（Web: '…' 形式）。layout_tree と同じフィールドで、
+		// status / issue_count は変えない。非空時のみ返す (Issue #1424)。
+		if len(integrityResult.DuplicateIdentifiers) > 0 {
+			responseMap["duplicate_node_identifiers"] = integrityResult.DuplicateIdentifiers
+		}
 		// 2 回以上現れた Web selector（親参照は先勝ち）。layout_tree と同フィールドで、
 		// status / issue_count は変えない。非空時のみ返す。
 		if len(integrityResult.DuplicateWebSelectors) > 0 {
