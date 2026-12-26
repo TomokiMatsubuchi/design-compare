@@ -742,6 +742,9 @@ func parseFigmaLayoutNodes(figmaJSON string) ([]FigmaNode, error) {
 	if IsJSONObjectPayload(figmaJSON) {
 		return nil, JSONArrayRequiredError("figma_layout")
 	}
+	if IsJSONNullPayload(figmaJSON) {
+		return nil, JSONNullRequiredError("figma_layout")
+	}
 	var raws []json.RawMessage
 	if err := json.Unmarshal([]byte(figmaJSON), &raws); err != nil {
 		return nil, fmt.Errorf("failed to parse Figma layout JSON: %w", rewriteLayoutShapeError("figma_layout", -1, err))
@@ -775,6 +778,9 @@ func parseWebLayoutNodes(webJSON string) ([]WebNode, error) {
 	// エラーになるため、入力ミスとして読める明示エラーに置き換える。
 	if IsJSONObjectPayload(webJSON) {
 		return nil, JSONArrayRequiredError("web_layout")
+	}
+	if IsJSONNullPayload(webJSON) {
+		return nil, JSONNullRequiredError("web_layout")
 	}
 	var raws []json.RawMessage
 	if err := json.Unmarshal([]byte(webJSON), &raws); err != nil {
@@ -860,6 +866,14 @@ func JSONArrayRequiredError(key string) error {
 		key, "["+layoutNodeExampleJSON(key)+"]")
 }
 
+// JSONNullRequiredError は layout JSON がトップレベル null のときの
+// 利用者向けエラーを返す。json.Unmarshal は null を nil スライスとして受ける
+// ため、そのままでは空データ（[]）と同じ扱いになるのを防ぐ。
+func JSONNullRequiredError(key string) error {
+	return fmt.Errorf("%s must be a JSON array of node objects (got null); pass the nodes as an array, e.g. %s",
+		key, "["+layoutNodeExampleJSON(key)+"]")
+}
+
 // rewriteLayoutShapeError は layout JSON のデコードで出た型不一致
 // (*json.UnmarshalTypeError) のメッセージを利用者向け文面に置き換える。
 // err が型不一致でなければそのまま返すので、構文エラー等は現行どおりになる。
@@ -932,6 +946,14 @@ func IsJSONObjectPayload(s string) bool {
 	}
 	var obj map[string]json.RawMessage
 	return json.Unmarshal([]byte(s), &obj) == nil
+}
+
+// IsJSONNullPayload は UTF-8 BOM 除去・空白除去後の入力がトップレベル JSON
+// null かどうかを見る。null は []json.RawMessage への Unmarshal で nil スライス
+// になるため、配列必須の入力エラーとして扱う。
+func IsJSONNullPayload(s string) bool {
+	s = strings.TrimPrefix(s, "\uFEFF")
+	return bytes.Equal(bytes.TrimSpace([]byte(s)), []byte("null"))
 }
 
 // absolutePairDiff は絶対座標空間で比較されたペアの幾何差分（生 px）。

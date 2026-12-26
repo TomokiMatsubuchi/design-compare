@@ -2394,6 +2394,50 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 	})
 
+	t.Run("LayoutTree_JSONNullRejected", func(t *testing.T) {
+		webOK := `[{"selector":"#c","x":0,"y":0,"w":10,"h":10}]`
+		figmaOK := `[{"id":"1","name":"c","x":0,"y":0,"w":10,"h":10}]`
+
+		cases := []struct {
+			name string
+			args map[string]any
+			want string
+		}{
+			{
+				name: "figma_null",
+				args: map[string]any{"mode": "layout_tree", "figma_layout": `null`, "web_layout": webOK},
+				want: "figma_layout must be a JSON array of node objects (got null)",
+			},
+			{
+				name: "web_null",
+				args: map[string]any{"mode": "layout_tree", "figma_layout": figmaOK, "web_layout": `null`},
+				want: "web_layout must be a JSON array of node objects (got null)",
+			},
+			{
+				name: "integrity_web_null",
+				args: map[string]any{"mode": "layout_integrity", "web_layout": `null`},
+				want: "web_layout must be a JSON array of node objects (got null)",
+			},
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				res, err := compareDesignHandler(context.Background(), mcp.CallToolRequest{
+					Params: mcp.CallToolParams{Arguments: c.args},
+				})
+				if err != nil {
+					t.Fatalf("handler failed: %v", err)
+				}
+				if !res.IsError {
+					t.Fatal("expected IsError for top-level null layout input")
+				}
+				got := res.Content[0].(mcp.TextContent).Text
+				if !strings.Contains(got, c.want) {
+					t.Errorf("got %q, want substring %q", got, c.want)
+				}
+			})
+		}
+	})
+
 	t.Run("LayoutFile_JSONObjectRejectedWithPathParam", func(t *testing.T) {
 		dir := t.TempDir()
 		wrapped := filepath.Join(dir, "wrapped.json")
