@@ -479,6 +479,29 @@ func TestRunPixelMatch_IdenticalGenerateDiff(t *testing.T) {
 	}
 }
 
+// TestRunPixelMatch_IdenticalGenerateDiffFalse は同一画像 + generateDiff=false で
+// 差分画像を生成せず diff_image が空文字のままであること (Issue #1504)。
+func TestRunPixelMatch_IdenticalGenerateDiffFalse(t *testing.T) {
+	solid := color.RGBA{200, 200, 200, 255}
+	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	draw.Draw(img, img.Bounds(), &image.Uniform{solid}, image.Point{}, draw.Src)
+	pngBytes := encodePNGBytes(t, img)
+
+	_, _, diffCount, diffURI, _, _, regions, regionsTotal, _, _, err := RunPixelMatch(pngBytes, pngBytes, 0.1, false, false, nil)
+	if err != nil {
+		t.Fatalf("RunPixelMatch failed: %v", err)
+	}
+	if diffCount != 0 {
+		t.Errorf("Expected diffCount=0 for identical images, got %d", diffCount)
+	}
+	if diffURI != "" {
+		t.Errorf("Expected empty diff URI for generateDiff=false, got %q", diffURI)
+	}
+	if len(regions) != 0 || regionsTotal != 0 {
+		t.Errorf("Expected no diff_regions for identical images, got regions=%v total=%d", regions, regionsTotal)
+	}
+}
+
 // TestFadedGrayscaleFromImage_MatchesPixelmatch は fadedGrayscaleFromImage が
 // pixelmatch の一致ピクセル描画と同じ式であることを、WriteTo が返す実際の一致
 // ピクセルと突き合わせて固定する (Issue #659)。不透明だけでなく半透明・完全透明も
