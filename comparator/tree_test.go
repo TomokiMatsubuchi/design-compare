@@ -2189,6 +2189,24 @@ func TestLayoutTree_ShapeMismatchGuidesArrayFormat(t *testing.T) {
 			},
 		},
 		{
+			name:  "figma_payload_null",
+			figma: `null`,
+			web:   validWeb,
+			wantSubstr: []string{
+				"figma_layout must be a JSON array of node objects (got null)",
+				"pass the nodes as an array, e.g. [{\"id\"",
+			},
+		},
+		{
+			name:  "web_payload_null_with_bom_and_spaces",
+			figma: validFigma,
+			web:   "\uFEFF  null \n",
+			wantSubstr: []string{
+				"web_layout must be a JSON array of node objects (got null)",
+				"pass the nodes as an array, e.g. [{\"selector\"",
+			},
+		},
+		{
 			name:  "figma_element_not_object",
 			figma: `[{"id":"1","name":"A","x":0,"y":0,"w":100,"h":100},42]`,
 			web:   validWeb,
