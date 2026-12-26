@@ -322,14 +322,6 @@ func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff,
 		warnings = append(warnings, w)
 	}
 
-	// pixelmatch は差分描画用に内部で NewRGBA し WriteTo へ差し替えるが、同一画像の
-	// fast path では差し替えずに return する。事前確保をやめたためその場合は nil。
-	// nil のときは pixelmatch の一致ピクセル描画と同じ薄いグレースケールを自前生成し、
-	// README の「差分がなかった箇所は image A の輝度を白寄りに薄める」説明と揃える (Issue #659)。
-	if diffImg == nil {
-		diffImg = fadedGrayscaleFromImage(normA)
-	}
-
 	// 差分があるとき赤ピクセルの連結成分を返す (generate_diff に依らない)。
 	// 黄 (アンチエイリアス除外) は差分カウント対象外のため領域にも含めない。
 	// regionsTotal は maxDiffRegions での切り詰め前の総数 (Issue #573)。
@@ -341,6 +333,15 @@ func RunPixelMatch(imgABytes, imgBBytes []byte, threshold float64, generateDiff,
 
 	if !generateDiff {
 		return matchRate, totalPixels, diffCount, "", outOfBounds, imageSize, regions, regionsTotal, warnings, partiallyOutOfBounds, nil
+	}
+
+	// pixelmatch は差分描画用に内部で NewRGBA し WriteTo へ差し替えるが、同一画像の
+	// fast path では差し替えずに return する。事前確保をやめたためその場合は nil。
+	// nil のときは pixelmatch の一致ピクセル描画と同じ薄いグレースケールを自前生成し、
+	// README の「差分がなかった箇所は image A の輝度を白寄りに薄める」説明と揃える (Issue #659)。
+	// PNG を生成しない generate_diff=false では使わないため、ここで作る (Issue #1504)。
+	if diffImg == nil {
+		diffImg = fadedGrayscaleFromImage(normA)
 	}
 
 	var buf bytes.Buffer
