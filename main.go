@@ -737,7 +737,9 @@ func intArg(request mcp.CallToolRequest, key string, def int) (int, error) {
 }
 
 // boolArg は真偽引数を読む。キー未指定または null なら def、変換不能ならエラー。
-// 文字列の "true"/"false" と、GetBool と同様の 0/1 数値も受け付ける。
+// 文字列の "true"/"false" と数値の 0/1 は受け付ける。GetBool は int/float64 を
+// 「非ゼロなら true」と扱うが、boolArg では 0/1 以外の数値 (0.5 や 2) は
+// 真偽値への変換を黙って行わず、他の変換不能値と同じ boolean エラーにする。
 func boolArg(request mcp.CallToolRequest, key string, def bool) (bool, error) {
 	args := request.GetArguments()
 	val, ok := args[key]
@@ -752,9 +754,13 @@ func boolArg(request mcp.CallToolRequest, key string, def bool) (bool, error) {
 			return b, nil
 		}
 	case int:
-		return v != 0, nil
+		if v == 0 || v == 1 {
+			return v == 1, nil
+		}
 	case float64:
-		return v != 0, nil
+		if v == 0 || v == 1 {
+			return v == 1, nil
+		}
 	}
 	return false, fmt.Errorf("argument '%s' must be a boolean", key)
 }

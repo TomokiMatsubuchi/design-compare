@@ -94,7 +94,7 @@ image A / B のいずれかが一様と検出された場合、status / match_ra
 - 上記以外の string 型パラメータ（`image_path_a` / `image_path_b` / `image_a_base64` / `image_b_base64` / `figma_layout_path` / `web_layout_path` / `viewport_preset`）は、string 以外を渡すと空文字へ黙って落とさず `argument 'X' must be a string` のツール実行エラーになります。
 - 画像・レイアウト入力（`image_path_a` / `image_path_b` / `image_a_base64` / `image_b_base64` / `figma_layout` / `figma_layout_path` / `web_layout` / `web_layout_path`）に空文字を明示的に渡した場合は未指定とは区別され、入力名を主語にした `argument 'X' is empty; ...` のエラーになります（未指定時は `either ... or ... is required (an empty string is treated as not specified)`）。片方の入力が空文字でも他方に有効な値を渡した場合は、その有効な値で解決します。
 
-`number` / `boolean` も変換不能な値は同様にエラーで、それぞれ `argument 'X' must be a number`（`max_details` は整数のみなので `argument 'X' must be an integer`）、`argument 'X' must be a boolean` を返します。
+`number` / `boolean` も変換不能な値は同様にエラーで、それぞれ `argument 'X' must be a number`（`max_details` は整数のみなので `argument 'X' must be an integer`）、`argument 'X' must be a boolean` を返します。boolean が真偽値として受け付ける数値は `0` / `1` のみで、`0.5` や `2` などそれ以外の数値は「非ゼロなら true」とは扱わず、同じ `argument 'X' must be a boolean` エラーになります。
 
 Go サーバーのツールの JSON Schema では `figma_layout` / `web_layout` / `ignore_nodes` / `ignore_region` をいずれも string 型として宣言しているため、MCP 直結で引数をスキーマ検証するクライアントでは配列が拒否される場合があります。その場合は文字列で渡してください（`ignore_nodes` はカンマ区切り、`ignore_region` はセミコロン区切り、レイアウトは JSON 配列文字列）。Pi 拡張のツールスキーマは同じ 4 パラメータを string または配列として宣言しているため、Pi 経由では配列をそのまま渡せます。サーバー側のハンドラは上記のとおり JSON 配列も受け付けますが、単一オブジェクトは拒否します。
 

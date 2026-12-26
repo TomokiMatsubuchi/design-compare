@@ -8078,6 +8078,36 @@ func TestTypedArgHelpers(t *testing.T) {
 		}
 	})
 
+	// Issue #1494: 数値は 0/1 のみ真偽値として受け付け、0.5 や 2 はエラーにする。
+	// JSON の数値は float64 になるため、float64 の 0/1 と 0.5 / 2.0 も別途検証する。
+	t.Run("boolArg accepts only 0/1 numbers", func(t *testing.T) {
+		for _, tc := range []struct {
+			val  any
+			want bool
+		}{
+			{0, false},
+			{1, true},
+			{float64(0), false},
+			{float64(1), true},
+		} {
+			req := reqWithArgs(map[string]any{"generate_diff": tc.val})
+			got, err := boolArg(req, "generate_diff", true)
+			if err != nil {
+				t.Errorf("boolArg(%#v): unexpected error %v", tc.val, err)
+			} else if got != tc.want {
+				t.Errorf("boolArg(%#v): got %v, want %v", tc.val, got, tc.want)
+			}
+		}
+		for _, val := range []any{0.5, 2, float64(2)} {
+			req := reqWithArgs(map[string]any{"generate_diff": val})
+			if _, err := boolArg(req, "generate_diff", true); err == nil {
+				t.Errorf("expected error for generate_diff=%#v", val)
+			} else if !strings.Contains(err.Error(), "argument 'generate_diff' must be a boolean") {
+				t.Errorf("unexpected error for generate_diff=%#v: %v", val, err)
+			}
+		}
+	})
+
 	t.Run("stringArg accepts string and rejects non-string", func(t *testing.T) {
 		reqOK := reqWithArgs(map[string]any{"viewport_preset": "ipad_landscape"})
 		if v, err := stringArg(reqOK, "viewport_preset", ""); err != nil || v != "ipad_landscape" {
