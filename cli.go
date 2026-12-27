@@ -400,11 +400,17 @@ func validateCLIRequiredFlags(mode string, args map[string]any) error {
 	return nil
 }
 
-// containsParamName は msg 中に param が識別子境界([A-Za-z0-9_] 以外)で現れるかを返す。
-// web_layout が web_layout_path の一部に一致して無関係なヒントが出るのを防ぐ。
+// containsParamName は msg 中に param が単語境界([A-Za-z0-9_] 以外)で現れるかを返す。
+// web_layout が web_layout_path の一部に一致するのを防ぎ、英語のハイフン連結語
+// "pass-threshold" の threshold にも一致させない。ただし Go flag のエラー本文にある
+// 先頭のハイフン ("-image_path_a" / "--threshold") は語の一部ではないので境界として扱う。
 func containsParamName(msg, param string) bool {
-	isIdent := func(b byte) bool {
+	isWord := func(b byte) bool {
 		return b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+	}
+	// '-' が語の内側にあるとき ("pass-threshold") だけ語の一部とみなす。
+	joinsWord := func(dash int, neighbor int) bool {
+		return dash >= 0 && dash < len(msg) && msg[dash] == '-' && neighbor >= 0 && neighbor < len(msg) && isWord(msg[neighbor])
 	}
 	for off := 0; off < len(msg); {
 		i := strings.Index(msg[off:], param)
@@ -413,7 +419,9 @@ func containsParamName(msg, param string) bool {
 		}
 		start := off + i
 		end := start + len(param)
-		if (start == 0 || !isIdent(msg[start-1])) && (end == len(msg) || !isIdent(msg[end])) {
+		left := start == 0 || (!isWord(msg[start-1]) && !joinsWord(start-1, start-2))
+		right := end == len(msg) || (!isWord(msg[end]) && !joinsWord(end, end+1))
+		if left && right {
 			return true
 		}
 		off = start + 1
