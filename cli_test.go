@@ -1141,6 +1141,13 @@ func TestWriteCLIParamHints(t *testing.T) {
 	if buf.Len() != 0 {
 		t.Errorf("must not hint on bare English 'mode', got %q", buf.String())
 	}
+	// ハイフン連結語の一部はパラメータ名として扱わない
+	// (layout_integrity の "pass-threshold" が --threshold を誤案内していた)
+	buf.Reset()
+	writeCLIParamHints(&buf, "parameter 'pass_rate' is not supported in mode 'layout_integrity'; layout_integrity judges by issue_count rather than match_rate, so a pass-threshold parameter is not needed (supported in: layout_tree)")
+	if got := buf.String(); got != "hint: CLI flag is --pass-rate\n" {
+		t.Errorf("hyphenated 'pass-threshold' must not hint --threshold, got %q", got)
+	}
 }
 
 func TestRunCLIHelpStdout(t *testing.T) {
