@@ -1224,6 +1224,41 @@ func TestRunCLIUnknownFlagOnce(t *testing.T) {
 	}
 }
 
+// TestRunCLIParseAndValidationErrorsBeforeUsage は、パースエラーと検証エラーの
+// 原因行が Usage より先に stderr の先頭へ出ることを固定する (Issue #1637)。
+func TestRunCLIParseAndValidationErrorsBeforeUsage(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"unknown flag", []string{"--mode", "layout_tree", "--figma-layout-path", "f.json", "--web-layout-file", "w.json"}, "flag provided but not defined: -figma-layout-path"},
+		{"invalid flag value", []string{"--mode", "strict", "--threshold", "abc"}, `invalid value "abc" for flag -threshold: parse error`},
+		{"missing mode", nil, "--mode is required (valid modes: layout_tree, perceptual, strict, layout_integrity); see --help"},
+		{"empty mode", []string{"--mode="}, "--mode is empty (valid modes: layout_tree, perceptual, strict, layout_integrity); see --help"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := runCLIWithIO(tc.args, strings.NewReader(""), &stdout, &stderr); code != exitError {
+				t.Fatalf("exit=%d want %d stderr=%q", code, exitError, stderr.String())
+			}
+			if stdout.Len() != 0 {
+				t.Errorf("stdout must stay empty, got %q", stdout.String())
+			}
+			first, _, _ := strings.Cut(stderr.String(), "\n")
+			if first != tc.want {
+				t.Errorf("first stderr line = %q, want %q", first, tc.want)
+			}
+			if n := strings.Count(stderr.String(), tc.want); n != 1 {
+				t.Errorf("error line must appear once, got %d in %q", n, stderr.String())
+			}
+			if !strings.Contains(stderr.String(), "Usage:") {
+				t.Errorf("Usage must follow the error, got %q", stderr.String())
+			}
+		})
+	}
+}
+
 func TestExitCodeFromResultJSON(t *testing.T) {
 	if got := exitCodeFromResultJSON(`{"status":"success"}`); got != exitSuccess {
 		t.Errorf("success -> %d", got)

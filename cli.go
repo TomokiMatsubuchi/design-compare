@@ -21,7 +21,7 @@ import (
 // runCLIWithIO は比較をせず終了コード 0 で返す。
 var errShowVersion = errors.New("show version")
 
-// errParseReported は、フラグ解析エラーの本文と Usage を parseCLIArgs が stderr へ
+// errParseReported は、フラグ解析・検証エラーの本文と Usage を parseCLIArgs が stderr へ
 // 書き済みであることを示す。runCLIWithIO は errors.Is で判定して本文の再出力を省く。
 var errParseReported = errors.New("parse error already reported")
 
@@ -109,7 +109,7 @@ func runCLIWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 			// 明示ヘルプ／--version の出力は parseCLIArgs が stdout へ書き済み。
 			return exitSuccess
 		}
-		// flag 解析エラーは本文→Usage の順で parseCLIArgs が書き済み。
+		// flag 解析・検証エラーは本文→Usage の順で parseCLIArgs が書き済み。
 		// それ以外のエラー本文はここが唯一の stderr 出力点になる。
 		if !errors.Is(err, errParseReported) {
 			fmt.Fprintln(stderr, err)
@@ -477,6 +477,13 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	// fs.Usage は stderr 用のまま（--mode 未指定などの検証エラー向け）。
 	usageStderr := func() { writeUsage(fs, stderr) }
 	fs.Usage = usageStderr
+	// 検証エラーは原因行を先に stderr へ書き、そのあと Usage を書く。
+	// runCLIWithIO が本文を再出力しないよう reportedParseError で包む。
+	reportUsageError := func(err error) error {
+		fmt.Fprintln(stderr, err)
+		fs.Usage()
+		return reportedParseError{err}
+	}
 
 	// ここで定義するフラグは、下の fs.Visit の switch に必ず対応する case を
 	// 持たせる（case が無いフラグは指定しても黙ってツール引数に渡らない）。
@@ -654,12 +661,10 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 		}
 	})
 	if emptyFlagErr != nil {
-		fs.Usage()
-		return nil, cliOptions{}, emptyFlagErr
+		return nil, cliOptions{}, reportUsageError(emptyFlagErr)
 	}
 	if ignoreListErr != nil {
-		fs.Usage()
-		return nil, cliOptions{}, ignoreListErr
+		return nil, cliOptions{}, reportUsageError(ignoreListErr)
 	}
 	for _, tc := range []struct {
 		inlineFlag, fileFlag string
@@ -670,21 +675,18 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 		{"--image-b-base64", "--image-b-base64-file", imageBBase64, imageBBase64File, "image_b_base64"},
 	} {
 		if *tc.inline != "" && *tc.filePath != "" {
-			fs.Usage()
-			return nil, cliOptions{}, fmt.Errorf("only one of %s and %s can be specified", tc.inlineFlag, tc.fileFlag)
+			return nil, cliOptions{}, reportUsageError(fmt.Errorf("only one of %s and %s can be specified", tc.inlineFlag, tc.fileFlag))
 		}
 		if *tc.filePath != "" {
 			content, err := readBase64FileFlag(*tc.filePath, tc.fileFlag)
 			if err != nil {
-				fs.Usage()
-				return nil, cliOptions{}, err
+				return nil, cliOptions{}, reportUsageError(err)
 			}
 			toolArgs[tc.key] = content
 		}
 	}
 	if *diffImageOut != "" && *diffOut != "" && *diffImageOut != *diffOut {
-		fs.Usage()
-		return nil, cliOptions{}, fmt.Errorf("--diff-out and --diff-image-out must specify the same path (got %q and %q)", *diffOut, *diffImageOut)
+		return nil, cliOptions{}, reportUsageError(fmt.Errorf("--diff-out and --diff-image-out must specify the same path (got %q and %q)", *diffOut, *diffImageOut))
 	}
 	diffOutPath := *diffImageOut
 	if *diffOut != "" {
@@ -695,12 +697,10 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	// RequireString 文言だけが出て直し方が分からないため、ここで Usage と
 	// 有効値を案内する (未知モード時の案内方針と揃える)。
 	if _, ok := toolArgs["mode"]; !ok {
-		fs.Usage()
-		return nil, opts, fmt.Errorf("--mode is required (valid modes: layout_tree, perceptual, strict, layout_integrity); see --help")
+		return nil, opts, reportUsageError(fmt.Errorf("--mode is required (valid modes: layout_tree, perceptual, strict, layout_integrity); see --help"))
 	}
 	if m, _ := toolArgs["mode"].(string); m == "" {
-		fs.Usage()
-		return nil, opts, fmt.Errorf("--mode is empty (valid modes: layout_tree, perceptual, strict, layout_integrity); see --help")
+		return nil, opts, reportUsageError(fmt.Errorf("--mode is empty (valid modes: layout_tree, perceptual, strict, layout_integrity); see --help"))
 	}
 	// インライン JSON 用フラグへのファイルパス誤指定は、後段だと原因の分からない
 	// JSON パースエラーになるため、ここで正しいフラグを案内する (Issue #1441)。
