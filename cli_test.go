@@ -1414,6 +1414,30 @@ func TestRunCLIDiffImageOut(t *testing.T) {
 		t.Errorf("stderr should note empty diff_image, got %q", stderr.String())
 	}
 
+	// layout_tree は diff_image を生成しないため、指定時は exit 1 (Issue #1621)。
+	stdout.Reset()
+	stderr.Reset()
+	unsupportedPath := filepath.Join(tmp, "unsupported.png")
+	code = runCLIWithIO([]string{
+		"--mode", "layout_tree",
+		"--figma-layout", `[{"id":"1","name":"a","x":0,"y":0,"w":10,"h":10}]`,
+		"--web-layout", `[{"selector":".a","x":0,"y":0,"w":10,"h":10}]`,
+		"--diff-image-out", unsupportedPath,
+	}, strings.NewReader(""), &stdout, &stderr)
+	if code != exitError {
+		t.Fatalf("layout_tree diff-image-out exit=%d stderr=%s", code, stderr.String())
+	}
+	errOut := stderr.String()
+	if !strings.Contains(errOut, "--diff-image-out") || !strings.Contains(errOut, "layout_tree") {
+		t.Errorf("stderr should name flag and mode, got %q", errOut)
+	}
+	if _, err := os.Stat(unsupportedPath); !os.IsNotExist(err) {
+		t.Fatalf("layout_tree must not create %s (err=%v)", unsupportedPath, err)
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout must be empty on unsupported mode, got %q", stdout.String())
+	}
+
 	// Write failure (directory as path) → exit 1 without result JSON on stdout.
 	stdout.Reset()
 	stderr.Reset()
