@@ -1056,7 +1056,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		responseMap = map[string]interface{}{
 			"status":                treeResult.Status,
 			"mode":                  "layout_tree",
-			"match_rate":            fmt.Sprintf("%.2f%%", treeResult.MatchRate),
+			"match_rate":            fmt.Sprintf("%.2f%%", comparator.RoundMatchRateDisplay(treeResult.MatchRate)),
 			"match_rate_value":      treeResult.MatchRate,
 			"judged_match_rate":     comparator.RoundMatchRateDisplay(treeResult.MatchRate),
 			"matched_nodes":         treeResult.MatchedNodes,
@@ -1277,7 +1277,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		responseMap = map[string]interface{}{
 			"status":            status,
 			"mode":              "perceptual",
-			"match_rate":        fmt.Sprintf("%.2f%%", matchRate),
+			"match_rate":        fmt.Sprintf("%.2f%%", comparator.RoundMatchRateDisplay(matchRate)),
 			"match_rate_value":  matchRate,
 			"judged_match_rate": comparator.RoundMatchRateDisplay(matchRate),
 			"min_match":         minMatchRate,
@@ -1398,7 +1398,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 
 		details := fmt.Sprintf("Strict pixel comparison. %d of %d pixels differ (max allowed: %d).", diffPixels, totalPixels, maxDiffPixels)
 		if hasMinMatch {
-			details += fmt.Sprintf(" Match rate %.2f%% must be at least %.2f%%.", matchRate, minMatchRate)
+			details += fmt.Sprintf(" Match rate %.2f%% must be at least %.2f%%.", comparator.RoundMatchRateDisplay(matchRate), minMatchRate)
 		}
 		detailLines := []string{details}
 		// min_match は満たしても max_diff_pixels 既定 0 で mismatch になる罠を
@@ -1415,7 +1415,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		responseMap = map[string]interface{}{
 			"status":              status,
 			"mode":                "strict",
-			"match_rate":          fmt.Sprintf("%.2f%%", matchRate),
+			"match_rate":          fmt.Sprintf("%.2f%%", comparator.RoundMatchRateDisplay(matchRate)),
 			"match_rate_value":    matchRate,
 			"judged_match_rate":   comparator.RoundMatchRateDisplay(matchRate),
 			"total_pixels":        totalPixels,
