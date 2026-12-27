@@ -55,6 +55,8 @@ Figma 比較は「あるキャンバス幅での再現」しか見ないため�
 
 意図的な横スクロール領域（カルーセル、`overflow-x: auto` の表、マーキーなど）では、スクロールコンテナ自身はビューポート内に収まっていても、子要素のボックスが `viewport_width` を越えると `viewport_overflow_x` として検出されます。これは崩れではないため CSS で「直す」対象ではなく、`ignore_nodes`（例: `.carousel-*`）や `ignore_region` で明示的に除外し、除外が効いたかは `unmatched_ignores` / `unmatched_ignore_regions` で確認してください（除外がすべて一致していればこれらのフィールドは出ません）。
 
+同じように、意図的に親ボックスをはみ出す要素（`position: absolute` / `fixed` の popover・dropdown・tooltip、負マージンなど）は `parent_overflow` として検出されますが崩れではありません。`parentOverflow` は幾何だけを比較して `position` を見ないため、これらも CSS で「直す」対象ではなく `ignore_nodes`（例: `.dropdown-*`）や `ignore_region` で明示的に除外し、`unmatched_ignores` / `unmatched_ignore_regions` が空であることを確認してください。
+
 横向きを検査するときは、ブラウザを **1024×768 にリサイズしたあと** の DOM 座標を渡してください。縦向きで撮った座標に横向きの幅を当てても意味がありません。
 
 ---
