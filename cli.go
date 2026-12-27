@@ -132,6 +132,12 @@ func runCLIWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
+	// layout_tree / layout_integrity は diff_image を生成しないため、
+	// 書き出し指定は「差分が空」と誤認させず明示エラーにする (Issue #1621)。
+	if opts.DiffImageOut != "" && mode != "perceptual" && mode != "strict" {
+		fmt.Fprintf(stderr, "--diff-image-out is only supported in perceptual and strict modes (mode %s does not produce diff_image)\n", mode)
+		return exitError
+	}
 
 	res, err := compareDesignHandler(context.Background(), mcp.CallToolRequest{
 		Params: mcp.CallToolParams{Arguments: toolArgs},
