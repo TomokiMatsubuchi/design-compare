@@ -163,6 +163,7 @@ func runCLIWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		}
 	}
 	fmt.Fprintln(stdout, outText)
+	writeCLIWarnings(stderr, text)
 	code := exitCodeFromResultJSON(text)
 	if opts.FailOnWarnings {
 		if warnings := resultWarnings(text); len(warnings) > 0 {
@@ -780,6 +781,14 @@ func resultWarnings(text string) []string {
 		return nil
 	}
 	return m.Warnings
+}
+
+// writeCLIWarnings は応答 JSON の warnings (文字列配列) を "warning: ..." として
+// stderr へ 1 行ずつ書く。終了コードは変えない (空洞な合格にログ上で気づくため)。
+func writeCLIWarnings(w io.Writer, resultJSON string) {
+	for _, warning := range resultWarnings(resultJSON) {
+		fmt.Fprintf(w, "warning: %s\n", warning)
+	}
 }
 
 func exitCodeFromResultJSON(text string) int {

@@ -1309,6 +1309,56 @@ func TestRunCLIFailOnWarnings(t *testing.T) {
 	}
 }
 
+// TestRunCLIWarningsStderr は warnings 非空の合格応答で、終了コードを変えずに
+// "warning: ..." を stderr へ 1 行ずつ出す (Issue #1603)。warnings が空なら出さない。
+func TestRunCLIWarningsStderr(t *testing.T) {
+	tmp := t.TempDir()
+	pathWhite := saveTempImage(t, tmp, "white.png", generateSolidImage(64, 64, color.White))
+	pathBlack := saveTempImage(t, tmp, "black.png", generateSolidImage(64, 64, color.Black))
+	pathSplitA := saveTempImage(t, tmp, "split-a.png", generateSplitImage(64, 64, color.White, color.Black))
+	pathSplitB := saveTempImage(t, tmp, "split-b.png", generateSplitImage(64, 64, color.White, color.Black))
+
+	run := func(args []string) (int, string, string) {
+		var stdout, stderr bytes.Buffer
+		code := runCLIWithIO(args, strings.NewReader(""), &stdout, &stderr)
+		return code, stdout.String(), stderr.String()
+	}
+
+	// 単色画像: status は success・exit 0 のまま、stderr に warning 行が出る。
+	code, stdout, stderr := run([]string{
+		"--mode", "perceptual", "--image-a", pathWhite, "--image-b", pathBlack, "--generate-diff=false",
+	})
+	if code != exitSuccess {
+		t.Fatalf("exit=%d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	var result map[string]any
+	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, stdout)
+	}
+	if got, _ := result["status"].(string); got != "success" {
+		t.Errorf("status=%q, want success", got)
+	}
+	if !strings.Contains(stderr, "warning: degenerate aHash") {
+		t.Errorf("stderr should contain the aHash warning line, got %q", stderr)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(stderr), "\n") {
+		if !strings.HasPrefix(line, "warning: ") {
+			t.Errorf("stderr line should start with \"warning: \", got %q", line)
+		}
+	}
+
+	// warnings が空なら stderr に warning 行を出さない。
+	code, stdout, stderr = run([]string{
+		"--mode", "perceptual", "--image-a", pathSplitA, "--image-b", pathSplitB, "--generate-diff=false",
+	})
+	if code != exitSuccess {
+		t.Fatalf("exit=%d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if strings.Contains(stderr, "warning: ") {
+		t.Errorf("stderr must not contain warning lines when warnings is empty, got %q", stderr)
+	}
+}
+
 func TestRunCLIDiffImageOut(t *testing.T) {
 	tmp := t.TempDir()
 	pathA := saveTempImage(t, tmp, "a.png", generateSolidImage(8, 8, color.White))
