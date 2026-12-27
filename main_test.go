@@ -7152,6 +7152,29 @@ func TestParseIgnoreRegions_FractionalValues(t *testing.T) {
 	if !strings.Contains(err.Error(), "must be numbers") {
 		t.Errorf("expected numbers error, got %v", err)
 	}
+
+	// Issue #1547: 正の小数が丸めで 0 になった場合は丸め後の下限エラー文言にする。
+	for _, allowNegativeXY := range []bool{false, true} {
+		_, err = parseIgnoreRegions("10,10,0.4,0.4", allowNegativeXY)
+		if err == nil {
+			t.Fatalf("expected region rounded down to 0 to fail (allowNegativeXY=%v)", allowNegativeXY)
+		}
+		if !strings.Contains(err.Error(), "at least 1 after rounding to whole pixels") {
+			t.Errorf("expected rounding error, got %v (allowNegativeXY=%v)", err, allowNegativeXY)
+		}
+		if !strings.Contains(err.Error(), `got "10,10,0.4,0.4"`) {
+			t.Errorf("expected original value in error, got %v (allowNegativeXY=%v)", err, allowNegativeXY)
+		}
+	}
+	// 明示的な 0 や負値は既存の文言のまま。
+	_, err = parseIgnoreRegions("10,10,0,5", false)
+	if err == nil || !strings.Contains(err.Error(), "requires x,y >= 0 and w,h > 0") {
+		t.Errorf("expected existing error for explicit 0, got %v", err)
+	}
+	_, err = parseIgnoreRegions("10,10,-1,5", true)
+	if err == nil || !strings.Contains(err.Error(), "requires w,h > 0") {
+		t.Errorf("expected existing error for negative w, got %v", err)
+	}
 }
 
 // Issue #717: layout 系は負の x/y を許可し、画像系は拒否する。w,h > 0 は常に必須。

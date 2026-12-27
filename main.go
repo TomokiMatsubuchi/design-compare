@@ -515,6 +515,7 @@ func parseIgnoreRegions(s string, allowNegativeXY bool) ([]comparator.Region, er
 			return nil, fmt.Errorf("ignore_region must be semicolon-separated regions of 'x,y,w,h' (got %q)", trimmed)
 		}
 		vals := make([]int, 4)
+		raw := make([]float64, 4)
 		for i, f := range fields {
 			fv, err := strconv.ParseFloat(strings.TrimSpace(f), 64)
 			if err != nil || math.IsNaN(fv) || math.IsInf(fv, 0) {
@@ -528,13 +529,22 @@ func parseIgnoreRegions(s string, allowNegativeXY bool) ([]comparator.Region, er
 				return nil, fmt.Errorf("ignore_region values must be >= %d (got %q)", int32(math.MinInt32), trimmed)
 			}
 			vals[i] = int(rounded)
+			raw[i] = fv
 		}
 		x, y, w, h := vals[0], vals[1], vals[2], vals[3]
-		if allowNegativeXY {
-			if w <= 0 || h <= 0 {
+		// 正の小数が丸めで 0 になった場合は、値そのものは正なので
+		// w,h > 0 の違反文面ではなく丸め後の下限を伝える (Issue #1547)。
+		roundedToZero := (w == 0 && raw[2] > 0) || (h == 0 && raw[3] > 0)
+		if !allowNegativeXY && (x < 0 || y < 0) {
+			return nil, fmt.Errorf("ignore_region requires x,y >= 0 and w,h > 0 (got %q)", trimmed)
+		}
+		if w <= 0 || h <= 0 {
+			if roundedToZero {
+				return nil, fmt.Errorf("ignore_region w,h must be at least 1 after rounding to whole pixels (got %q)", trimmed)
+			}
+			if allowNegativeXY {
 				return nil, fmt.Errorf("ignore_region requires w,h > 0 (got %q)", trimmed)
 			}
-		} else if x < 0 || y < 0 || w <= 0 || h <= 0 {
 			return nil, fmt.Errorf("ignore_region requires x,y >= 0 and w,h > 0 (got %q)", trimmed)
 		}
 		regions = append(regions, comparator.Region{X: x, Y: y, W: w, H: h})
