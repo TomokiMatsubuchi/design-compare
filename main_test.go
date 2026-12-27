@@ -9641,3 +9641,55 @@ func TestCompareDesignHandlerEmptyMode(t *testing.T) {
 		t.Errorf("empty mode must not be reported as Unknown, got %q", got)
 	}
 }
+
+// Issue #1615: 一致率がちょうど x.xx5 になるケースで、表示 match_rate と
+// 合否判定・details の丸めが食い違わないことを確認する。
+func TestStrictMatchRateDisplayMatchesJudgement(t *testing.T) {
+	dir := t.TempDir()
+
+	imgA := generateSolidImage(40, 40, color.White)
+	imgB := generateSolidImage(40, 40, color.Black)
+	// 左上 5x10 = 50px だけ一致させ、一致率を 50/1600 = 3.125% にする。
+	draw.Draw(imgB.(*image.RGBA), image.Rect(0, 0, 5, 10), &image.Uniform{color.White}, image.Point{}, draw.Src)
+
+	pathA := saveTempImage(t, dir, "a.png", imgA)
+	pathB := saveTempImage(t, dir, "b.png", imgB)
+
+	req := mcp.CallToolRequest{
+		Params: mcp.CallToolParams{
+			Arguments: map[string]any{
+				"mode":            "strict",
+				"image_path_a":    pathA,
+				"image_path_b":    pathB,
+				"min_match":       3.13,
+				"max_diff_pixels": 2000,
+			},
+		},
+	}
+	res, err := compareDesignHandler(context.Background(), req)
+	if err != nil {
+		t.Fatalf("handler failed: %v", err)
+	}
+	if res.IsError {
+		t.Fatalf("unexpected tool error: %v", res.Content[0].(mcp.TextContent).Text)
+	}
+
+	var result map[string]interface{}
+	if err := json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result); err != nil {
+		t.Fatalf("failed to parse response: %v", err)
+	}
+	if result["status"] != "success" {
+		t.Errorf("expected status=success, got %v", result["status"])
+	}
+	if result["match_rate"] != "3.13%" {
+		t.Errorf("expected match_rate=3.13%%, got %v", result["match_rate"])
+	}
+	rawDetails, _ := json.Marshal(result["details"])
+	details := string(rawDetails)
+	if strings.Contains(details, "3.12%") {
+		t.Errorf("details must not contain 3.12%%, got %s", details)
+	}
+	if !strings.Contains(details, "3.13%") {
+		t.Errorf("details must contain 3.13%%, got %s", details)
+	}
+}
