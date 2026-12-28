@@ -755,6 +755,74 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 	})
 
+	t.Run("LayoutTree_ZeroGeometryNodes", func(t *testing.T) {
+		figmaLayout := `[
+			{"id":"1","name":"Card","x":0,"y":0,"w":400,"h":300},
+			{"id":"2","name":"Button","x":100,"y":100,"w":200,"h":50,"parent":"1"}
+		]`
+		webLayout := `[
+			{"selector":"#card","x":0,"y":0,"w":400,"h":300},
+			{"selector":"#card .btn","x":0,"y":0,"w":0,"h":0,"parent":"#card"}
+		]`
+		req := mcp.CallToolRequest{
+			Params: mcp.CallToolParams{
+				Arguments: map[string]any{
+					"mode":         "layout_tree",
+					"figma_layout": figmaLayout,
+					"web_layout":   webLayout,
+				},
+			},
+		}
+		res, err := compareDesignHandler(context.Background(), req)
+		if err != nil {
+			t.Fatalf("handler failed: %v", err)
+		}
+		var result map[string]interface{}
+		json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+		if result["status"] != "mismatch" {
+			t.Errorf("Expected status mismatch, got %v", result["status"])
+		}
+		if result["match_rate"] != "50.00%" {
+			t.Errorf("Expected match_rate 50.00%%, got %v", result["match_rate"])
+		}
+		if result["zero_geometry_nodes"] != float64(1) {
+			t.Errorf("Expected zero_geometry_nodes=1, got %v", result["zero_geometry_nodes"])
+		}
+		details, _ := result["details"].([]interface{})
+		found := false
+		for _, d := range details {
+			if s, ok := d.(string); ok && strings.Contains(s, "zero width/height") && strings.Contains(s, "ignore_nodes") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("Expected zero geometry note in details, got %v", details)
+		}
+	})
+
+	t.Run("LayoutTree_ZeroGeometryNodes_omitted_when_zero", func(t *testing.T) {
+		figmaLayout := `[{"id":"1","name":"Card","x":0,"y":0,"w":400,"h":300}]`
+		webLayout := `[{"selector":"#card","x":0,"y":0,"w":400,"h":300}]`
+		req := mcp.CallToolRequest{
+			Params: mcp.CallToolParams{
+				Arguments: map[string]any{
+					"mode":         "layout_tree",
+					"figma_layout": figmaLayout,
+					"web_layout":   webLayout,
+				},
+			},
+		}
+		res, err := compareDesignHandler(context.Background(), req)
+		if err != nil {
+			t.Fatalf("handler failed: %v", err)
+		}
+		var result map[string]interface{}
+		json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &result)
+		if _, ok := result["zero_geometry_nodes"]; ok {
+			t.Errorf("Expected zero_geometry_nodes to be omitted when 0, got %v", result["zero_geometry_nodes"])
+		}
+	})
+
 	t.Run("LayoutTree_CanvasOffsetWarning", func(t *testing.T) {
 		figmaLayout := `[
 			{"id":"1","name":"frame","x":100,"y":50,"w":400,"h":300},
