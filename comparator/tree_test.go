@@ -1507,6 +1507,87 @@ func TestLayoutTree_ZeroGeometryWarning(t *testing.T) {
 	})
 }
 
+func TestLayoutTree_ZeroGeometryNodes(t *testing.T) {
+	const tolerance = 0.15
+	const passRate = 98.0
+
+	t.Run("counts_zero_geometry_and_notes_details_without_changing_status", func(t *testing.T) {
+		figmaJSON := `[
+			{"id":"1","name":"Card","x":0,"y":0,"w":400,"h":300},
+			{"id":"2","name":"Button","x":100,"y":100,"w":200,"h":50,"parent":"1"}
+		]`
+		webJSON := `[
+			{"selector":"#card","x":0,"y":0,"w":400,"h":300},
+			{"selector":"#card .btn","x":0,"y":0,"w":0,"h":0,"parent":"#card"}
+		]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.ZeroGeometryNodes != 1 {
+			t.Errorf("Expected ZeroGeometryNodes=1, got %d", result.ZeroGeometryNodes)
+		}
+		if result.Status != "mismatch" {
+			t.Errorf("Expected status 'mismatch', got '%s'", result.Status)
+		}
+		if result.MatchRate != 50.0 {
+			t.Errorf("Expected match_rate 50.0%% (unchanged), got %.1f%%", result.MatchRate)
+		}
+		found := false
+		for _, d := range result.Details {
+			if strings.Contains(d, "1 node(s) have zero width/height") && strings.Contains(d, "ignore_nodes") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("Expected zero geometry note in details, got %v", result.Details)
+		}
+	})
+
+	t.Run("ignored_zero_geometry_nodes_not_counted", func(t *testing.T) {
+		figmaJSON := `[
+			{"id":"1","name":"header","x":0,"y":0,"w":1000,"h":100},
+			{"id":"2","name":"hidden","x":10,"y":10,"w":0,"h":0}
+		]`
+		webJSON := `[
+			{"selector":"#header","x":0,"y":0,"w":1000,"h":100},
+			{"selector":".hidden","x":10,"y":10,"w":0,"h":0}
+		]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"hidden"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.ZeroGeometryNodes != 0 {
+			t.Errorf("Expected ZeroGeometryNodes=0 after ignoring zero-geometry nodes, got %d", result.ZeroGeometryNodes)
+		}
+		for _, d := range result.Details {
+			if strings.Contains(d, "zero width/height") {
+				t.Errorf("Expected no zero geometry note when all zero-geometry nodes are ignored, got %q", d)
+			}
+		}
+	})
+
+	t.Run("no_zero_geometry_has_no_note", func(t *testing.T) {
+		figmaJSON := `[{"id":"1","name":"Card","x":0,"y":0,"w":400,"h":300}]`
+		webJSON := `[{"selector":"#card","x":0,"y":0,"w":400,"h":300}]`
+
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if result.ZeroGeometryNodes != 0 {
+			t.Errorf("Expected ZeroGeometryNodes=0, got %d", result.ZeroGeometryNodes)
+		}
+		for _, d := range result.Details {
+			if strings.Contains(d, "zero width/height") {
+				t.Errorf("Expected no zero geometry note, got %q", d)
+			}
+		}
+	})
+}
+
 // TestLayoutTree_RequiredFieldsValidation verifies that layout_tree input
 // rejects missing required keys and empty identifiers as input errors, while
 // allowing an explicit geometric 0.

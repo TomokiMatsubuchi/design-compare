@@ -85,6 +85,7 @@ type LayoutTreeResult struct {
 	MismatchedPairs        []MismatchPair   `json:"mismatched_pairs,omitempty"`
 	MatchedPairs           []MatchedPair    `json:"matched_pairs,omitempty"`
 	ZeroGeometryWarning    string           `json:"zero_geometry_warning,omitempty"`
+	ZeroGeometryNodes      int              `json:"zero_geometry_nodes,omitempty"`
 	CanvasOffsetWarning    string           `json:"canvas_offset_warning,omitempty"`
 	UnresolvedParentRefs   []string         `json:"unresolved_parent_refs,omitempty"`
 	DuplicateIdentifiers   []string         `json:"duplicate_node_identifiers,omitempty"`
@@ -312,6 +313,11 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 	// 除外したゼロ幾何ノードで警告が残ると、正しく合格した比較が無効扱いになる。
 	// 全件除外された場合は残存ノードが無いため警告は出ない（skipped の details が理由を示す）。
 	zeroGeometryWarning := zeroGeometryWarningIfMajority(fNodes, wNodes)
+	zeroGeometryNodes := countZeroGeometryNodes(fNodes, wNodes)
+	zeroGeometryDetail := ""
+	if zeroGeometryNodes > 0 {
+		zeroGeometryDetail = fmt.Sprintf("%d node(s) have zero width/height (w/h <= 0); hidden or collapsed elements capture as zero geometry and are counted as mismatches; use ignore_nodes to exclude them", zeroGeometryNodes)
+	}
 
 	unresolvedParentRefs := collectUnresolvedParentRefs(fNodes, wNodes, figmaByID, webBySelector)
 
@@ -336,15 +342,20 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 					emptyDetail += fmt.Sprintf(" (and %s by ignore_nodes / ignore_region on the Figma side)", ignoredNodesWerePhrase(ignoredCount))
 				}
 			}
+			emptyDetails := []string{emptyDetail}
+			if zeroGeometryDetail != "" {
+				emptyDetails = append(emptyDetails, zeroGeometryDetail)
+			}
 			return &LayoutTreeResult{
 				MatchRate:              0,
 				Status:                 "mismatch",
-				Details:                []string{emptyDetail},
+				Details:                emptyDetails,
 				IgnoredCount:           ignoredCount,
 				IgnoredNodes:           ignoredNodes,
 				UnmatchedIgnores:       unmatchedIgnores,
 				UnmatchedIgnoreRegions: unmatchedIgnoreRegions,
 				ZeroGeometryWarning:    zeroGeometryWarning,
+				ZeroGeometryNodes:      zeroGeometryNodes,
 				UnresolvedParentRefs:   unresolvedParentRefs,
 				DuplicateIdentifiers:   duplicateIdentifiers,
 				DuplicateWebSelectors:  duplicateWebSelectors,
@@ -364,15 +375,20 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 			case len(fNodes) != 0 && len(wNodes) == 0:
 				side = "Web"
 			}
+			skippedDetails := []string{fmt.Sprintf("All %s nodes were excluded by ignore_nodes / ignore_region (%s); no comparison pairs left", side, ignoredNodesInTotalPhrase(ignoredCount))}
+			if zeroGeometryDetail != "" {
+				skippedDetails = append(skippedDetails, zeroGeometryDetail)
+			}
 			return &LayoutTreeResult{
 				MatchRate:              0,
 				Status:                 "skipped",
-				Details:                []string{fmt.Sprintf("All %s nodes were excluded by ignore_nodes / ignore_region (%s); no comparison pairs left", side, ignoredNodesInTotalPhrase(ignoredCount))},
+				Details:                skippedDetails,
 				IgnoredCount:           ignoredCount,
 				IgnoredNodes:           ignoredNodes,
 				UnmatchedIgnores:       unmatchedIgnores,
 				UnmatchedIgnoreRegions: unmatchedIgnoreRegions,
 				ZeroGeometryWarning:    zeroGeometryWarning,
+				ZeroGeometryNodes:      zeroGeometryNodes,
 				UnresolvedParentRefs:   unresolvedParentRefs,
 				DuplicateIdentifiers:   duplicateIdentifiers,
 				DuplicateWebSelectors:  duplicateWebSelectors,
@@ -621,6 +637,9 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 	summaryDetail += duplicateWebSelectorsSummaryNote(duplicateWebSelectors)
 
 	details := []string{summaryDetail}
+	if zeroGeometryDetail != "" {
+		details = append(details, zeroGeometryDetail)
+	}
 	canvasOffsetWarning := canvasOffsetWarningMsg(absoluteDiffs)
 	if canvasOffsetWarning != "" {
 		details = append(details, canvasOffsetWarning)
@@ -652,6 +671,7 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 		MismatchedPairs:        mismatchedPairs,
 		MatchedPairs:           matchedPairs,
 		ZeroGeometryWarning:    zeroGeometryWarning,
+		ZeroGeometryNodes:      zeroGeometryNodes,
 		CanvasOffsetWarning:    canvasOffsetWarning,
 		UnresolvedParentRefs:   unresolvedParentRefs,
 		DuplicateIdentifiers:   duplicateIdentifiers,
@@ -995,6 +1015,23 @@ func canvasOffsetWarningMsg(diffs []absolutePairDiff) string {
 		}
 	}
 	return fmt.Sprintf("All absolute-coordinate pairs differ by a uniform translation (dx: %g px, dy: %g px) with dw/dh within 1 px; the Figma canvas origin and the Web origin may be offset -- subtract the Figma frame origin from the Figma coordinates to align them", ref.dx, ref.dy)
+}
+
+// countZeroGeometryNodes は Figma / Web 両側のノードのうち、幅または高さが
+// 0 以下（非表示・collapsed 要素で 0 になる）の件数を数える。
+func countZeroGeometryNodes(fNodes []FigmaNode, wNodes []WebNode) int {
+	var count int
+	for _, n := range fNodes {
+		if n.W <= 0 || n.H <= 0 {
+			count++
+		}
+	}
+	for _, n := range wNodes {
+		if n.W <= 0 || n.H <= 0 {
+			count++
+		}
+	}
+	return count
 }
 
 // zeroGeometryWarningIfMajority は Figma / Web のいずれかで、幅または高さが 0 の

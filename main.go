@@ -1123,6 +1123,9 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		if treeResult.ZeroGeometryWarning != "" {
 			responseMap["zero_geometry_warning"] = treeResult.ZeroGeometryWarning
 		}
+		if treeResult.ZeroGeometryNodes > 0 {
+			responseMap["zero_geometry_nodes"] = treeResult.ZeroGeometryNodes
+		}
 		// 絶対座標ペアの不一致が一律の平行移動なら、Figma キャンバス原点と Web 原点の
 		// ズレが疑われる（status は変えず、zero_geometry_warning と同じ非破壊警告）。
 		if treeResult.CanvasOffsetWarning != "" {
