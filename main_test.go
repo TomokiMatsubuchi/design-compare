@@ -3238,6 +3238,17 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			if !ok || len(refs) != 1 || refs[0] != "#child" {
 				t.Errorf("skipped_parent_refs=%v, want [#child]", result["skipped_parent_refs"])
 			}
+			details, _ := result["details"].([]interface{})
+			if len(details) == 0 {
+				t.Fatalf("expected details, got %v", result["details"])
+			}
+			summary, _ := details[0].(string)
+			if !strings.Contains(summary, "every parent has zero width/height (parent_checked_nodes=0)") {
+				t.Errorf("expected zero-geometry reason on summary line, got %q", summary)
+			}
+			if strings.Contains(summary, "no usable parent references were resolved") {
+				t.Errorf("zero-geometry parent must not be reported as unresolved, got %q", summary)
+			}
 		})
 
 		// Issue #460: ignore_nodes で除外した親は unresolved にしない（索引は除外前の元リスト）。
