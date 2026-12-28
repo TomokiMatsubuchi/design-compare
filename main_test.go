@@ -18,6 +18,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -9267,6 +9268,52 @@ func TestModeParamSupportMatchesToolSchema(t *testing.T) {
 	for key := range modeParamSupport {
 		if _, ok := props[key]; !ok {
 			t.Errorf("modeParamSupport key %q is not in tool schema Properties", key)
+		}
+	}
+}
+
+// TestPiExtensionSchemaMatchesToolSchema は Pi 拡張スキーマ
+// (extensions/design-compare/index.ts) の parameters: Type.Object({...}) と
+// newCompareDesignTool の InputSchema.Properties のキー集合が一致することを
+// 確認する (Issue #1665)。Pi は TS スキーマで引数を検証するため、Go 側にだけ
+// パラメータを追加すると Pi 経由では渡せなくなる。
+func TestPiExtensionSchemaMatchesToolSchema(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("extensions", "design-compare", "index.ts"))
+	if err != nil {
+		t.Fatalf("read Pi extension schema: %v", err)
+	}
+	src := string(b)
+
+	const start = "parameters: Type.Object({"
+	startIdx := strings.Index(src, start)
+	if startIdx < 0 {
+		t.Fatalf("Pi extension schema: %q not found", start)
+	}
+	rest := src[startIdx+len(start):]
+	endIdx := strings.Index(rest, "\n    }),")
+	if endIdx < 0 {
+		t.Fatal("Pi extension schema: closing \"    }),\" not found")
+	}
+	block := rest[:endIdx]
+
+	keyRE := regexp.MustCompile(`(?m)^      ([a-z0-9_]+): Type\.`)
+	piKeys := map[string]bool{}
+	for _, m := range keyRE.FindAllStringSubmatch(block, -1) {
+		piKeys[m[1]] = true
+	}
+	if len(piKeys) == 0 {
+		t.Fatal("Pi extension schema: no parameter keys found")
+	}
+
+	props := newCompareDesignTool().InputSchema.Properties
+	for key := range props {
+		if !piKeys[key] {
+			t.Errorf("tool schema property %q is not in Pi extension schema", key)
+		}
+	}
+	for key := range piKeys {
+		if _, ok := props[key]; !ok {
+			t.Errorf("Pi extension schema key %q is not in tool schema Properties", key)
 		}
 	}
 }
