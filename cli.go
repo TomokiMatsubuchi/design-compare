@@ -160,6 +160,14 @@ func runCLIWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	}
 	outText := text
 	if opts.DiffImageOut != "" {
+		if conflictFlag := diffImageOutInputConflict(opts.DiffImageOut, toolArgs); conflictFlag != "" {
+			// 入力ファイルを差分 PNG で上書きしないよう、書き出しだけを中止する。
+			// 比較結果の JSON は stdout へ残す。
+			fmt.Fprintln(stdout, text)
+			writeCLIWarnings(stderr, text)
+			fmt.Fprintf(stderr, "--diff-image-out must not overwrite an input file (%s): %s\n", conflictFlag, opts.DiffImageOut)
+			return exitError
+		}
 		// 書き出しに失敗したら比較結果の JSON は出さず exit 1（既存のエラー経路と同じ）。
 		var err error
 		outText, err = writeCLIDiffImage(opts.DiffImageOut, text, stderr)
@@ -305,6 +313,38 @@ func readBase64FileFlag(path, flagName string) (string, error) {
 		return "", fmt.Errorf("read %s: input is larger than %d bytes (limit for base64 inputs; resize or crop the images before comparison)", flagName, maxImageBase64PayloadBytes)
 	}
 	return string(data), nil
+}
+
+// diffImageOutInputConflict reports the input flag whose file is the same as outPath.
+// os.Stat follows symlinks and os.SameFile detects hard links and relative-path aliases.
+func diffImageOutInputConflict(outPath string, toolArgs map[string]any) string {
+	outInfo, err := os.Stat(outPath)
+	if err != nil {
+		return ""
+	}
+	inputs := []struct {
+		key  string
+		flag string
+	}{
+		{"image_path_a", "--image-a"},
+		{"image_path_b", "--image-b"},
+		{"figma_layout_path", "--figma-layout-file"},
+		{"web_layout_path", "--web-layout-file"},
+	}
+	for _, input := range inputs {
+		path, ok := toolArgs[input.key].(string)
+		if !ok || path == "" {
+			continue
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			continue
+		}
+		if os.SameFile(outInfo, info) {
+			return input.flag
+		}
+	}
+	return ""
 }
 
 // writeCLIDiffImage decodes result JSON's diff_image data URI and writes a PNG to path.
