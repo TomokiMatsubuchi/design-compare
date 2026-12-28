@@ -1148,6 +1148,17 @@ func TestWriteCLIParamHints(t *testing.T) {
 	if got := buf.String(); got != "hint: CLI flag is --pass-rate\n" {
 		t.Errorf("hyphenated 'pass-threshold' must not hint --threshold, got %q", got)
 	}
+	// 二重引用符付きのノード名やパスの一部はパラメータ名として扱わない (Issue #1639)
+	buf.Reset()
+	writeCLIParamHints(&buf, `Layout Tree comparison failed: Figma node "min_match" has negative width/height (w=-5, h=10)`)
+	if buf.Len() != 0 {
+		t.Errorf("double-quoted node name must not hint, got %q", buf.String())
+	}
+	buf.Reset()
+	writeCLIParamHints(&buf, "failed to read image_path_a: open /tmp/threshold.png: no such file or directory")
+	if got := buf.String(); got != "hint: CLI flag is --image-a\n" {
+		t.Errorf("path containing threshold must not hint --threshold, got %q", got)
+	}
 }
 
 func TestRunCLIHelpStdout(t *testing.T) {

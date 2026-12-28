@@ -407,47 +407,36 @@ func validateCLIRequiredFlags(mode string, args map[string]any) error {
 	return nil
 }
 
-// containsParamName は msg 中に param が単語境界([A-Za-z0-9_] 以外)で現れるかを返す。
-// web_layout が web_layout_path の一部に一致するのを防ぎ、英語のハイフン連結語
-// "pass-threshold" の threshold にも一致させない。ただし Go flag のエラー本文にある
-// 先頭のハイフン ("-image_path_a" / "--threshold") は語の一部ではないので境界として扱う。
-func containsParamName(msg, param string) bool {
-	isWord := func(b byte) bool {
-		return b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+// cliHintToken はエラー本文のトークンを MCP パラメータ名と比較できる形へ正規化する。
+// 単一引用符 (parameter 'x')、末尾の区切り (: , ; ))、Go flag エラーの先頭ハイフン
+// (-x) を落とし、位置引数の "param=value" は左辺だけを見る。二重引用符付きの
+// ノード名 ("x") や拡張子付きのパス (x.png) はそのまま残るため一致しない。
+func cliHintToken(tok string) string {
+	tok = strings.TrimRight(tok, ":,;)")
+	tok = strings.Trim(tok, "'")
+	tok = strings.TrimLeft(tok, "-")
+	if i := strings.IndexByte(tok, '='); i >= 0 {
+		tok = tok[:i]
 	}
-	// '-' が語の内側にあるとき ("pass-threshold") だけ語の一部とみなす。
-	joinsWord := func(dash int, neighbor int) bool {
-		return dash >= 0 && dash < len(msg) && msg[dash] == '-' && neighbor >= 0 && neighbor < len(msg) && isWord(msg[neighbor])
-	}
-	for off := 0; off < len(msg); {
-		i := strings.Index(msg[off:], param)
-		if i < 0 {
-			return false
-		}
-		start := off + i
-		end := start + len(param)
-		left := start == 0 || (!isWord(msg[start-1]) && !joinsWord(start-1, start-2))
-		right := end == len(msg) || (!isWord(msg[end]) && !joinsWord(end, end+1))
-		if left && right {
-			return true
-		}
-		off = start + 1
-	}
-	return false
+	return tok
 }
 
-// writeCLIParamHints はエラー本文に MCP パラメータ名が含まれるときだけ、
+// writeCLIParamHints はエラー本文に MCP パラメータ名のトークンが含まれるときだけ、
 // 対応する CLI フラグを hint 行として追記する。CI のワンショット検証で
 // MCP 名のままリトライして無駄打ちしないための案内。
 func writeCLIParamHints(w io.Writer, msg string) {
-	var params []string
-	for param := range mcpParamToCLIFlag {
-		if containsParamName(msg, param) {
-			params = append(params, param)
+	seen := make(map[string]bool)
+	for _, field := range strings.Fields(msg) {
+		if param := cliHintToken(field); mcpParamToCLIFlag[param] != "" {
+			seen[param] = true
 		}
 	}
-	if len(params) == 0 {
+	if len(seen) == 0 {
 		return
+	}
+	params := make([]string, 0, len(seen))
+	for param := range seen {
+		params = append(params, param)
 	}
 	sort.Strings(params)
 	for _, param := range params {
