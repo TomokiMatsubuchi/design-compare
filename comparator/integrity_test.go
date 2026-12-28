@@ -429,7 +429,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if len(res.UnresolvedParentRefs) != 0 {
 			t.Errorf("unresolved_parent_refs=%v", res.UnresolvedParentRefs)
 		}
-		if len(res.Details) != 1 || !strings.Contains(res.Details[0], "parent_checked_nodes=0") {
+		if len(res.Details) != 1 || !strings.Contains(res.Details[0], "parent_overflow was not applied (parent_checked_nodes=0).") {
 			t.Errorf("expected the note on the summary line only, got %v", res.Details)
 		}
 	})
@@ -484,7 +484,13 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if !strings.Contains(res.Details[0], "parent_checked_nodes=0") {
 			t.Errorf("expected parent_overflow skip note in the summary line, got %v", res.Details)
 		}
-		wantSkip := "parent_overflow check skipped for 1 children whose parent has zero width/height: '#card'"
+		if !strings.Contains(res.Details[0], "every parent has zero width/height") {
+			t.Errorf("zero-geometry parent must not be reported as unresolved, got %v", res.Details)
+		}
+		if strings.Contains(res.Details[0], "no usable parent references were resolved") {
+			t.Errorf("zero-geometry parent must not be reported as unresolved, got %v", res.Details)
+		}
+		wantSkip := "parent_overflow check skipped for 1 child whose parent has zero width/height: '#card'"
 		foundSkip := false
 		for _, d := range res.Details {
 			if d == wantSkip {

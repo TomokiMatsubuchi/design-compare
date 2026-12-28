@@ -383,7 +383,14 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 	// 独立した detail 行にすると max_details の切り詰めで issue の detail を押し出すため、
 	// 上の Skipped ... と同じく要約行へ連結する。
 	if parentChecked == 0 {
-		summary += " parent_overflow was not applied because no usable parent references were resolved (parent_checked_nodes=0)."
+		switch {
+		case skippedUnresolved > 0:
+			summary += " parent_overflow was not applied because no usable parent references were resolved (parent_checked_nodes=0)."
+		case skippedZeroGeom > 0:
+			summary += " parent_overflow was not applied because every parent has zero width/height (parent_checked_nodes=0)."
+		default:
+			summary += " parent_overflow was not applied (parent_checked_nodes=0)."
+		}
 	}
 	summary += duplicateWebSelectorsSummaryNote(duplicateWebSelectors)
 	details := []string{summary}
@@ -414,9 +421,13 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 		for i, sel := range zeroGeomParentSelectors {
 			quoted[i] = fmt.Sprintf("'%s'", sel)
 		}
+		childWord := "children"
+		if skippedZeroGeom == 1 {
+			childWord = "child"
+		}
 		details = append(details, fmt.Sprintf(
-			"parent_overflow check skipped for %d children whose parent has zero width/height: %s",
-			skippedZeroGeom, strings.Join(quoted, ", ")))
+			"parent_overflow check skipped for %d %s whose parent has zero width/height: %s",
+			skippedZeroGeom, childWord, strings.Join(quoted, ", ")))
 	}
 	for _, issue := range issues {
 		details = append(details, issue.Detail)
