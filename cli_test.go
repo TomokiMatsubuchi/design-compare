@@ -1405,6 +1405,62 @@ func TestRunCLIWarningsStderr(t *testing.T) {
 	}
 }
 
+func TestRunCLIDiffImageOutRefusesInputPath(t *testing.T) {
+	tmp := t.TempDir()
+	pathA := saveTempImage(t, tmp, "a.png", generateSolidImage(8, 8, color.White))
+	pathB := saveTempImage(t, tmp, "b.png", generateSolidImage(8, 8, color.Black))
+	originalA, err := os.ReadFile(pathA)
+	if err != nil {
+		t.Fatalf("read original a.png: %v", err)
+	}
+	originalB, err := os.ReadFile(pathB)
+	if err != nil {
+		t.Fatalf("read original b.png: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name     string
+		out      string
+		flag     string
+		input    string
+		original []byte
+	}{
+		{"image-a", pathA, "--image-a", pathA, originalA},
+		{"image-b", pathB, "--image-b", pathB, originalB},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stdout := new(bytes.Buffer)
+			stderr := new(bytes.Buffer)
+			code := runCLIWithIO([]string{
+				"--mode", "strict",
+				"--image-a", pathA,
+				"--image-b", pathB,
+				"--diff-image-out", tc.out,
+			}, strings.NewReader(""), stdout, stderr)
+			if code != exitError {
+				t.Fatalf("exit=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
+			}
+			if !strings.Contains(stderr.String(), "--diff-image-out must not overwrite an input file ("+tc.flag+")") {
+				t.Errorf("stderr should name conflicting flag %s, got %q", tc.flag, stderr.String())
+			}
+			var result map[string]any
+			if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
+				t.Fatalf("stdout should keep result JSON: %v\n%s", err, stdout.String())
+			}
+			if result["status"] != "mismatch" {
+				t.Errorf("status=%v", result["status"])
+			}
+			after, err := os.ReadFile(tc.input)
+			if err != nil {
+				t.Fatalf("read input after run: %v", err)
+			}
+			if !bytes.Equal(after, tc.original) {
+				t.Errorf("%s was overwritten by diff PNG", tc.input)
+			}
+		})
+	}
+}
+
 func TestRunCLIDiffImageOut(t *testing.T) {
 	tmp := t.TempDir()
 	pathA := saveTempImage(t, tmp, "a.png", generateSolidImage(8, 8, color.White))
