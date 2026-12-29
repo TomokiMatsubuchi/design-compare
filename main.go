@@ -608,10 +608,13 @@ var modeParamAlternatives = map[string]string{
 	"ignore_nodes": "ignore_region",
 }
 
-// recognizedParamNames は modeParamSupport のキーをソートして結合する。
+// recognizedParamNames は modeParamSupport のキーと必須パラメータ mode を
+// ソートして結合する。mode は modeParamSupport に含めない (非対応モード検証の
+// 対象外) が、有効パラメータの一覧には載せる (Issue #1731)。
 // 未知パラメータのエラーに載せ、タイポ時に有効名へ自己修復できるようにする。
 func recognizedParamNames() string {
-	names := make([]string, 0, len(modeParamSupport))
+	names := make([]string, 0, len(modeParamSupport)+1)
+	names = append(names, "mode")
 	for k := range modeParamSupport {
 		names = append(names, k)
 	}
