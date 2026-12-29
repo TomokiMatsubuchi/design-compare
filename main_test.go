@@ -6907,6 +6907,22 @@ func TestVRTUnifiedCompare(t *testing.T) {
 				if !strings.Contains(got, want) {
 					t.Errorf("Expected error containing %q, got %q", want, got)
 				}
+				// 一覧は recognizedParamNames() から組み立てるため、必須の mode が
+				// 抜けていても一致する。mode が実際に列挙されることを直接確認する。
+				const prefix = "valid parameters are: "
+				list := ""
+				if idx := strings.Index(got, prefix); idx >= 0 {
+					list = got[idx+len(prefix):]
+				}
+				foundMode := false
+				for _, name := range strings.Split(list, ", ") {
+					if name == "mode" {
+						foundMode = true
+					}
+				}
+				if !foundMode {
+					t.Errorf("Expected valid parameters list to include \"mode\", got %q", list)
+				}
 			})
 		}
 	})
