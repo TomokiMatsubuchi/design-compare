@@ -1487,6 +1487,17 @@ func TestRunCLIDiffImageOut(t *testing.T) {
 	if result["diff_image"] != "" {
 		t.Errorf("stdout diff_image should be blanked, got %v", result["diff_image"])
 	}
+	details, _ := result["details"].([]any)
+	wantLine := "diff image written to " + outPath + " (diff_image is empty)"
+	found := 0
+	for _, d := range details {
+		if s, _ := d.(string); s == wantLine {
+			found++
+		}
+	}
+	if found != 1 {
+		t.Errorf("details %v should contain %q exactly once", details, wantLine)
+	}
 	data, err := os.ReadFile(outPath)
 	if err != nil {
 		t.Fatalf("expected diff PNG at %s: %v", outPath, err)

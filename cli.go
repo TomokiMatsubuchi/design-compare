@@ -382,6 +382,17 @@ func writeCLIDiffImage(path, resultJSON string, stderr io.Writer) (string, error
 	if err := os.Chmod(path, 0o600); err != nil {
 		return "", fmt.Errorf("write --diff-image-out: %w", err)
 	}
+	// diff_image を空にする理由が JSON だけで読めるよう、details が配列のときだけ
+	// 書き出し先を1行追記する (Issue #1728)。
+	if raw, ok := m["details"]; ok {
+		var lines []string
+		if err := json.Unmarshal(raw, &lines); err == nil {
+			lines = append(lines, fmt.Sprintf("diff image written to %s (diff_image is empty)", path))
+			if encoded, err := json.Marshal(lines); err == nil {
+				m["details"] = encoded
+			}
+		}
+	}
 	m["diff_image"] = json.RawMessage(`""`)
 	out, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
