@@ -372,7 +372,7 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 	summary := fmt.Sprintf("Checked %d node(s) at viewport %sx%s CSS px%s. Found %d layout issue(s). Edges within %.1f CSS px of a boundary are treated as sub-pixel rounding and are not reported.",
 		len(checkable), formatViewportPx(viewportW), formatViewportPx(viewportH), viewportPresetNote(viewportW, viewportH), len(issues), layoutSlopPx)
 	if skippedUnresolved > 0 || skippedZeroGeom > 0 {
-		summary += fmt.Sprintf(" Skipped parent_overflow for %d child node(s) (%d unresolved parent ref(s), %d zero-geometry parent(s)).",
+		summary += fmt.Sprintf(" Skipped parent_overflow for %d child node(s) (%d unresolved parent ref(s), %d child node(s) with a zero-geometry parent).",
 			skippedUnresolved+skippedZeroGeom, len(unresolvedParentRefs), skippedZeroGeom)
 	}
 	if skippedAmbiguous > 0 {

@@ -478,7 +478,7 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		if raw, _ := json.Marshal(res); !strings.Contains(string(raw), `"skipped_parent_refs":["#child"]`) {
 			t.Errorf("response JSON should carry skipped_parent_refs=[#child], got %s", raw)
 		}
-		if len(res.Details) == 0 || !strings.Contains(res.Details[0], "1 zero-geometry parent") {
+		if len(res.Details) == 0 || !strings.Contains(res.Details[0], "(0 unresolved parent ref(s), 1 child node(s) with a zero-geometry parent).") {
 			t.Fatalf("details should mention zero-geometry skip, got %v", res.Details)
 		}
 		if !strings.Contains(res.Details[0], "parent_checked_nodes=0") {
@@ -523,6 +523,10 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 		if res.ParentCheckedNodes != 0 {
 			t.Errorf("parent_checked_nodes=%d, want 0", res.ParentCheckedNodes)
+		}
+		// 要約行の 3 番目は子の件数（親は #card の 1 個）であること。
+		if !strings.Contains(res.Details[0], "(0 unresolved parent ref(s), 2 child node(s) with a zero-geometry parent).") {
+			t.Fatalf("details summary should report 2 child nodes with a zero-geometry parent, got %v", res.Details)
 		}
 		wantSkip := "parent_overflow check skipped for 2 children whose parent has zero width/height: '#card'"
 		foundSkip := false
