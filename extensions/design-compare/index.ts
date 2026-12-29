@@ -72,7 +72,10 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
           Type.Literal("strict"),
           Type.Literal("layout_integrity"),
         ],
-        { description: "Comparison mode" },
+        {
+          description:
+            "Comparison mode: 'layout_tree' (DOM/Figma hierarchy comparison), 'perceptual' (aHash image template check; works when image sizes differ), 'strict' (pixelmatch VRT; both images must have identical pixel dimensions), or 'layout_integrity' (detect horizontal viewport overflow and parent overflow from Web bounding boxes only; default iPad portrait 768x1024 CSS px)",
+        },
       ),
       image_path_a: Type.Optional(
         Type.String({
