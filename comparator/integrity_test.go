@@ -961,6 +961,22 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 	})
 
+	t.Run("non_finite_geometry_is_input_error", func(t *testing.T) {
+		// Issue #1713: x+w が +Inf にオーバーフローする座標は、応答の
+		// overflow_px がマーシャル不能になる前に修復可能な入力エラーとして拒否する。
+		web := `[{"selector":"#a","x":1e308,"y":0,"w":1e308,"h":10}]`
+		_, err := CheckLayoutIntegrity(web, 768, 1024, nil, nil, false)
+		if err == nil {
+			t.Fatal("expected input error for non-finite geometry")
+		}
+		msg := err.Error()
+		for _, want := range []string{"Web node", "#a", "non-finite", "1e+308"} {
+			if !strings.Contains(msg, want) {
+				t.Errorf("error %q should contain %q", msg, want)
+			}
+		}
+	})
+
 	t.Run("all_zero_geometry_mismatch_message", func(t *testing.T) {
 		// 必須キーは揃っているが幾何が全て 0（collapsed のみ）のときは、
 		// 「データが空」とは区別したメッセージで幾何欠落を通知する。

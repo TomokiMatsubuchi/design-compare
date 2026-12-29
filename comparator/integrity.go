@@ -162,6 +162,9 @@ func CheckLayoutIntegrity(webJSON string, viewportW, viewportH float64, ignoreLi
 		if wn.W < 0 || wn.H < 0 {
 			return nil, fmt.Errorf("Web node %q has negative width/height (w=%g, h=%g)", wn.Selector, wn.W, wn.H)
 		}
+		if hasNonFiniteGeometry(wn.X, wn.Y, wn.W, wn.H) {
+			return nil, fmt.Errorf("Web node %q has non-finite geometry (x=%g, y=%g, w=%g, h=%g)", wn.Selector, wn.X, wn.Y, wn.W, wn.H)
+		}
 	}
 
 	// 親参照用インデックスは ignore フィルタ前の元リストから構築する。

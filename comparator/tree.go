@@ -138,6 +138,18 @@ func RoundMatchRateDisplay(rate float64) float64 {
 	return math.Round(rate*100) / 100
 }
 
+// hasNonFiniteGeometry は座標・サイズ、または x+w / y+h の和が NaN/Inf の
+// とき true を返す。和まで見るのは、有限な 1e308 同士の加算でもオーバーフローで
+// +Inf になり、応答の overflow_px がマーシャル不能になるため。
+func hasNonFiniteGeometry(x, y, w, h float64) bool {
+	for _, v := range [...]float64{x, y, w, h, x + w, y + h} {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return true
+		}
+	}
+	return false
+}
+
 // DefaultMaxMatchedDetails は details の一致ペア行 ("Matched: '…'") の既定上限。
 // 件数は matched_nodes / matched_pairs に構造化して残るため、行を省略しても
 // 一致数は失われない。呼び出し元が上限を指定しない場合はこの値を使う。
@@ -181,10 +193,16 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 		if fn.W < 0 || fn.H < 0 {
 			return nil, fmt.Errorf("Figma node %q has negative width/height (w=%g, h=%g)", fn.Name, fn.W, fn.H)
 		}
+		if hasNonFiniteGeometry(fn.X, fn.Y, fn.W, fn.H) {
+			return nil, fmt.Errorf("Figma node %q has non-finite geometry (x=%g, y=%g, w=%g, h=%g)", fn.Name, fn.X, fn.Y, fn.W, fn.H)
+		}
 	}
 	for _, wn := range wNodes {
 		if wn.W < 0 || wn.H < 0 {
 			return nil, fmt.Errorf("Web node %q has negative width/height (w=%g, h=%g)", wn.Selector, wn.W, wn.H)
+		}
+		if hasNonFiniteGeometry(wn.X, wn.Y, wn.W, wn.H) {
+			return nil, fmt.Errorf("Web node %q has non-finite geometry (x=%g, y=%g, w=%g, h=%g)", wn.Selector, wn.X, wn.Y, wn.W, wn.H)
 		}
 	}
 

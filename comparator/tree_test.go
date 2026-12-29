@@ -2042,6 +2042,20 @@ func TestLayoutTree_NegativeWidthHeightIsError(t *testing.T) {
 			webJSON:   `[{"selector":".banner","x":0,"y":0,"w":100,"h":-8}]`,
 			wantSub:   []string{"Web node", ".banner", "negative"},
 		},
+		{
+			// Issue #1713: x+w が +Inf にオーバーフローする Web 座標は、
+			// 距離計算が Inf になって「Web side has fewer elements」と誤診せず入力エラーにする。
+			name:      "web_non_finite_overflow",
+			figmaJSON: `[{"id":"1","name":"a","x":0,"y":0,"w":10,"h":10}]`,
+			webJSON:   `[{"selector":"#a","x":1e308,"y":0,"w":1e308,"h":10}]`,
+			wantSub:   []string{"Web node", "#a", "non-finite", "1e+308"},
+		},
+		{
+			name:      "figma_non_finite_overflow",
+			figmaJSON: `[{"id":"1","name":"a","x":1e308,"y":0,"w":1e308,"h":10}]`,
+			webJSON:   validWeb,
+			wantSub:   []string{"Figma node", "a", "non-finite", "1e+308"},
+		},
 	}
 
 	for _, tc := range tests {
