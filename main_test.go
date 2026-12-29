@@ -6812,6 +6812,61 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		}
 	})
 
+	// 省略可能パラメータが JSON null の場合は「未指定」として扱い、
+	// モード非対応パラメータとしても型エラーとしても拒否しない (Issue #1699)。
+	t.Run("NullParamsTreatedAsUnspecified", func(t *testing.T) {
+		perceptualReq := mcp.CallToolRequest{
+			Params: mcp.CallToolParams{
+				Arguments: map[string]any{
+					"mode":           "perceptual",
+					"image_path_a":   nil,
+					"image_a_base64": encodePNGBase64(t, imgA),
+					"image_path_b":   pathC,
+				},
+			},
+		}
+		res, err := compareDesignHandler(context.Background(), perceptualReq)
+		if err != nil {
+			t.Fatalf("handler failed: %v", err)
+		}
+		if res.IsError {
+			t.Fatalf("Expected no error for null parameters in perceptual mode, got content=%v", res.Content[0].(mcp.TextContent).Text)
+		}
+		var perceptualResult map[string]interface{}
+		if err := json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &perceptualResult); err != nil {
+			t.Fatalf("failed to unmarshal perceptual response: %v", err)
+		}
+		if perceptualResult["status"] == nil {
+			t.Errorf("Expected status in perceptual response, got %v", perceptualResult)
+		}
+
+		layoutReq := mcp.CallToolRequest{
+			Params: mcp.CallToolParams{
+				Arguments: map[string]any{
+					"mode":         "layout_tree",
+					"figma_layout": `[{"id":"1","name":"a","x":0,"y":0,"w":100,"h":100}]`,
+					"web_layout":   `[{"selector":".a","x":0,"y":0,"w":100,"h":100}]`,
+					"min_match":    nil,
+					"image_path_a": nil,
+				},
+			},
+		}
+		res, err = compareDesignHandler(context.Background(), layoutReq)
+		if err != nil {
+			t.Fatalf("handler failed: %v", err)
+		}
+		if res.IsError {
+			t.Fatalf("Expected no error for null parameters in layout_tree mode, got content=%v", res.Content[0].(mcp.TextContent).Text)
+		}
+		var layoutResult map[string]interface{}
+		if err := json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &layoutResult); err != nil {
+			t.Fatalf("failed to unmarshal layout_tree response: %v", err)
+		}
+		if layoutResult["status"] == nil {
+			t.Errorf("Expected status in layout_tree response, got %v", layoutResult)
+		}
+	})
+
 	// タイポ等の未知キーはサイレント無視せず IsError にする (Issue #194)。
 	t.Run("UnknownParam_Error", func(t *testing.T) {
 		figmaLayout := `[{"id":"1","name":"a","x":0,"y":0,"w":100,"h":100}]`

@@ -631,6 +631,7 @@ func recognizedParamNames() string {
 // mode 自身は検証対象外 (未知のモードは handler の switch で
 // "Unknown comparison mode" としてエラーになる)。modeParamSupport に無い
 // 未知キー (タイポ) は "parameter 'X' is not recognized" とし、サイレント無視しない。
+// 値が JSON null のキーは「未指定」として検証対象外にする (Issue #1699)。
 func validateModeParams(args map[string]any, mode string) error {
 	switch mode {
 	case "layout_tree", "perceptual", "strict", "layout_integrity":
@@ -645,7 +646,9 @@ func validateModeParams(args map[string]any, mode string) error {
 	}
 	sort.Strings(keys)
 	for _, key := range keys {
-		if key == "mode" {
+		if key == "mode" || args[key] == nil {
+			// JSON null は「未指定」と同じ扱い。MCP クライアントが省略可能
+			// パラメータをキー欠落ではなく null で送る場合がある (Issue #1699)。
 			continue
 		}
 		supported, isToolParam := modeParamSupport[key]
