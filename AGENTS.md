@@ -15,6 +15,8 @@ frontend — the "application" is a stdio JSON-RPC MCP server.
 - Build: `go build -o design-compare .`
 - Test: `go test -v ./...` (fast, in-memory image/tree checks; no browser needed)
 - Vet: `go vet ./...`
+- Extension tests: `npm test` (Node 22.18+; runs `go build -o design-compare .` then Node's test runner for `extensions/` and `.github/scripts/`). `go test ./...` does not cover `extensions/` or `.github/scripts/`.
+- Format: `gofmt -l .` (CI fails if it prints any file; format with `gofmt -w .`)
 
 ### Running the server (non-obvious)
 - With **no arguments**, it communicates over **stdio using newline-delimited MCP JSON-RPC**, not HTTP.
