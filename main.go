@@ -130,7 +130,7 @@ func newCompareDesignTool() mcp.Tool {
 		),
 		mcp.WithInteger("max_details",
 			mcp.Min(0),
-			mcp.Description("For 'layout_tree' and 'layout_integrity' modes: maximum number of detail lines to return (default 0 = unlimited). When greater than 0, the leading lines (summary first) are kept up to this count and a final omit line is appended ('... and N more details omitted'). In 'layout_tree', mismatched_pairs / mismatched_nodes / extra_web_nodes / matched_pairs are also truncated to the same cap with mismatched_pairs_omitted / mismatched_nodes_omitted / extra_web_nodes_omitted / matched_pairs_omitted reporting how many were dropped (ignored_nodes is not truncated so it stays aligned with ignored_count). Useful to keep large layout comparisons from flooding the MCP client context. In 'layout_integrity', 'details' and 'issues' are truncated to the same cap with issues_omitted reporting how many issues were dropped; 'issue_count' stays the full count so pass/fail and total size remain visible."),
+			mcp.Description("For 'layout_tree' and 'layout_integrity' modes: maximum number of detail lines to return (default 0 = unlimited). When greater than 0, the leading lines (summary first) are kept up to this count and a final omit line is appended ('... and N more details omitted'); the number of dropped detail lines is returned as details_omitted. In 'layout_tree', mismatched_pairs / mismatched_nodes / extra_web_nodes / matched_pairs are also truncated to the same cap with mismatched_pairs_omitted / mismatched_nodes_omitted / extra_web_nodes_omitted / matched_pairs_omitted reporting how many were dropped (ignored_nodes is not truncated so it stays aligned with ignored_count). Useful to keep large layout comparisons from flooding the MCP client context. In 'layout_integrity', 'details' and 'issues' are truncated to the same cap with details_omitted and issues_omitted reporting how many were dropped; 'issue_count' stays the full count so pass/fail and total size remain visible."),
 		),
 		mcp.WithInteger("max_diff_cells",
 			mcp.Min(0),
@@ -1053,7 +1053,8 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Layout tree mode input error: %v", err)), nil
 		}
-		treeResult.Details = comparator.LimitLayoutTreeDetails(treeResult.Details, maxDetails)
+		var detailsOmitted int
+		treeResult.Details, detailsOmitted = comparator.LimitLayoutTreeDetails(treeResult.Details, maxDetails)
 		// mismatched_pairs / mismatched_nodes / extra_web_nodes / matched_pairs も同じ max_details に切り詰める。
 		// ignored_nodes は ignored_count と件数が一致する契約のため対象外 (Issue #570)。
 		pairsOmitted, nodesOmitted, extraOmitted, matchedOmitted := comparator.LimitLayoutTreeStructured(treeResult, maxDetails)
@@ -1099,6 +1100,9 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		// extra_web_count は実件数のまま。切り詰め時は extra_web_nodes_omitted を付ける。
 		if len(treeResult.ExtraWebNodes) > 0 {
 			responseMap["extra_web_nodes"] = treeResult.ExtraWebNodes
+		}
+		if detailsOmitted > 0 {
+			responseMap["details_omitted"] = detailsOmitted
 		}
 		if extraOmitted > 0 {
 			responseMap["extra_web_nodes_omitted"] = extraOmitted
@@ -1580,7 +1584,8 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		// LimitLayoutTreeDetails は先頭行を上限外で残すため、prefix 末尾の 1 行を
 		// 渡して issue の detail だけを maxDetails 件に数える。
 		limitedDetails := append([]string(nil), integrityResult.Details[:prefixLen-1]...)
-		limitedDetails = append(limitedDetails, comparator.LimitLayoutTreeDetails(integrityResult.Details[prefixLen-1:], maxDetails)...)
+		limitedIssueDetails, detailsOmitted := comparator.LimitLayoutTreeDetails(integrityResult.Details[prefixLen-1:], maxDetails)
+		limitedDetails = append(limitedDetails, limitedIssueDetails...)
 		integrityResult.Details = limitedDetails
 		var issuesOmitted int
 		integrityResult.Issues, issuesOmitted = comparator.LimitLayoutIntegrityIssues(integrityResult.Issues, maxDetails)
@@ -1625,6 +1630,9 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 		}
 		if integrityResult.IssueCount > 0 {
 			responseMap["issues"] = integrityResult.Issues
+		}
+		if detailsOmitted > 0 {
+			responseMap["details_omitted"] = detailsOmitted
 		}
 		if issuesOmitted > 0 {
 			responseMap["issues_omitted"] = issuesOmitted

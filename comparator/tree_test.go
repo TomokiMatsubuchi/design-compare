@@ -253,7 +253,10 @@ func TestLayoutTree_AbsoluteModePairs(t *testing.T) {
 			t.Errorf("Expected absolute-mode note after the mismatch detail, got %v", result.Details)
 		}
 
-		limited := LimitLayoutTreeDetails(result.Details, 2)
+		limited, omitted := LimitLayoutTreeDetails(result.Details, 2)
+		if omitted != 2 {
+			t.Errorf("Expected 2 omitted details, got %d", omitted)
+		}
 		if len(limited) != 4 {
 			t.Fatalf("Expected summary + 2 kept details + omit line, got %v", limited)
 		}
@@ -2413,7 +2416,10 @@ func TestLimitLayoutTreeDetails(t *testing.T) {
 	}
 
 	t.Run("max_details_2_truncates_and_omits", func(t *testing.T) {
-		got := LimitLayoutTreeDetails(details, 2)
+		got, omitted := LimitLayoutTreeDetails(details, 2)
+		if omitted != 1 {
+			t.Fatalf("expected 1 omitted detail, got %d", omitted)
+		}
 		if len(got) != 4 {
 			t.Fatalf("expected summary + 2 kept + omit line, got %d: %v", len(got), got)
 		}
@@ -2433,7 +2439,10 @@ func TestLimitLayoutTreeDetails(t *testing.T) {
 	})
 
 	t.Run("max_details_1_keeps_summary_and_one_detail", func(t *testing.T) {
-		got := LimitLayoutTreeDetails(details, 1)
+		got, omitted := LimitLayoutTreeDetails(details, 1)
+		if omitted != 2 {
+			t.Errorf("expected 2 omitted details, got %d", omitted)
+		}
 		want := []string{details[0], details[1], "... and 2 more details omitted (max_details=1)"}
 		if !stringSlicesEqual(got, want) {
 			t.Errorf("got %v, want %v", got, want)
@@ -2441,14 +2450,20 @@ func TestLimitLayoutTreeDetails(t *testing.T) {
 	})
 
 	t.Run("within_limit_keeps_all", func(t *testing.T) {
-		got := LimitLayoutTreeDetails(details, 3)
+		got, omitted := LimitLayoutTreeDetails(details, 3)
+		if omitted != 0 {
+			t.Errorf("expected 0 omitted details, got %d", omitted)
+		}
 		if !stringSlicesEqual(got, details) {
 			t.Errorf("got %v, want %v", got, details)
 		}
 	})
 
 	t.Run("unspecified_or_zero_keeps_all", func(t *testing.T) {
-		got := LimitLayoutTreeDetails(details, 0)
+		got, omitted := LimitLayoutTreeDetails(details, 0)
+		if omitted != 0 {
+			t.Errorf("expected 0 omitted details, got %d", omitted)
+		}
 		if len(got) != len(details) {
 			t.Fatalf("expected all %d details, got %d: %v", len(details), len(got), got)
 		}
