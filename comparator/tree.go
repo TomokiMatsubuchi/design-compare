@@ -155,6 +155,10 @@ func hasNonFiniteGeometry(x, y, w, h float64) bool {
 // 一致数は失われない。呼び出し元が上限を指定しない場合はこの値を使う。
 const DefaultMaxMatchedDetails = 20
 
+// maxLayoutNodes は layout_tree 比較で受理する Figma / Web 各側のノード数上限。
+// マッチングが総当たり O(n²) のため、ノード数が増えると応答時間が二乗で伸びる。
+const maxLayoutNodes = 20000
+
 // CompareLayoutTrees は構造比較を行う。省略可能な第 9 引数
 // maxMatchedDetails を渡すと details の一致ペア行の上限を上書きする
 // (0 以下は無制限)。省略時は DefaultMaxMatchedDetails。matched_pairs /
@@ -184,6 +188,14 @@ func CompareLayoutTrees(figmaJSON, webJSON string, tolerance float64, absoluteTo
 	wNodes, err := parseWebLayoutNodes(webJSON)
 	if err != nil {
 		return nil, err
+	}
+
+	// 総当たりマッチング O(n²) のため、比較に入る前にノード数を制限する。
+	if len(fNodes) > maxLayoutNodes {
+		return nil, fmt.Errorf("figma_layout has %d nodes; maximum is %d, split the capture or reduce the node list", len(fNodes), maxLayoutNodes)
+	}
+	if len(wNodes) > maxLayoutNodes {
+		return nil, fmt.Errorf("web_layout has %d nodes; maximum is %d, split the capture or reduce the node list", len(wNodes), maxLayoutNodes)
 	}
 
 	// BoundingBox の幅・高さは負になり得ない。負値は座標とサイズの取り違え等の
