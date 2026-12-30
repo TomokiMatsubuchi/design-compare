@@ -727,18 +727,19 @@ func LimitMatchedPairDetails(lines []string, maxMatched int) []string {
 // LimitLayoutTreeDetails は layout_tree / layout_integrity の details を切り詰める。
 // maxDetails <= 0 のときは無制限（全件）。先頭の要約行は上限に数えず常に残し、
 // 続く行を先頭 maxDetails 件だけ残して、超過分があれば末尾に省略行を付ける。
-func LimitLayoutTreeDetails(details []string, maxDetails int) []string {
+// 省略件数は omitted で返す（0 のときは応答に details_omitted を載せる必要なし）。
+func LimitLayoutTreeDetails(details []string, maxDetails int) (limited []string, omitted int) {
 	if len(details) == 0 {
-		return details
+		return details, 0
 	}
 	keep, omitted := limitMaxKeep(len(details)-1, maxDetails)
 	if omitted == 0 {
-		return details
+		return details, 0
 	}
-	limited := make([]string, 0, 1+keep+1)
+	limited = make([]string, 0, 1+keep+1)
 	limited = append(limited, details[:1+keep]...)
 	limited = append(limited, fmt.Sprintf("... and %d more details omitted (max_details=%d)", omitted, maxDetails))
-	return limited
+	return limited, omitted
 }
 
 // LimitLayoutTreeStructured は layout_tree の構造化配列を maxDetails 件に切り詰める。

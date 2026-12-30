@@ -1660,6 +1660,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		if len(detailsAll) != 5 {
 			t.Fatalf("Expected 5 details when max_details is omitted (summary + abs-mode note + 3 pairs), got %d: %v", len(detailsAll), detailsAll)
 		}
+		if _, ok := resultAll["details_omitted"]; ok {
+			t.Errorf("details_omitted should be absent when max_details is omitted, got %v", resultAll["details_omitted"])
+		}
 
 		reqCap := mcp.CallToolRequest{
 			Params: mcp.CallToolParams{
@@ -1692,6 +1695,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 		omit, _ := detailsCap[len(detailsCap)-1].(string)
 		if omit != "... and 2 more details omitted (max_details=2)" {
 			t.Errorf("Expected omit line, got %q", omit)
+		}
+		if got := resultCap["details_omitted"]; got != float64(2) {
+			t.Errorf("details_omitted=%v, want 2", got)
 		}
 	})
 
@@ -3706,6 +3712,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			if _, ok := resultAll["issues_omitted"]; ok {
 				t.Errorf("issues_omitted should be absent without cap, got %v", resultAll["issues_omitted"])
 			}
+			if _, ok := resultAll["details_omitted"]; ok {
+				t.Errorf("details_omitted should be absent without cap, got %v", resultAll["details_omitted"])
+			}
 			if resultAll["parent_checked_nodes"] != float64(0) {
 				t.Errorf("parent_checked_nodes=%v, want 0", resultAll["parent_checked_nodes"])
 			}
@@ -3735,6 +3744,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			}
 			if _, ok := resultZero["issues_omitted"]; ok {
 				t.Errorf("issues_omitted should be absent when max_details=0, got %v", resultZero["issues_omitted"])
+			}
+			if _, ok := resultZero["details_omitted"]; ok {
+				t.Errorf("details_omitted should be absent when max_details=0, got %v", resultZero["details_omitted"])
 			}
 
 			reqCap := mcp.CallToolRequest{
@@ -3792,6 +3804,9 @@ func TestVRTUnifiedCompare(t *testing.T) {
 			// 省略件数は issues_omitted（非空時のみ。Issue #698）
 			if got := resultCap["issues_omitted"]; got != float64(1) {
 				t.Errorf("issues_omitted=%v, want 1", got)
+			}
+			if got := resultCap["details_omitted"]; got != float64(1) {
+				t.Errorf("details_omitted=%v, want 1", got)
 			}
 
 			// ゼロ幾何の説明行は max_details=1 でも残る（Issue #1187）
