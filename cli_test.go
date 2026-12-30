@@ -326,8 +326,8 @@ func TestParseCLIArgsMapsViewportAndLayoutFlags(t *testing.T) {
 
 // TestParseCLIArgsIgnoreNodesJSONArray は --ignore-nodes が JSON 文字列配列でも
 // 受け付けられ、[]string として toolArgs に載ることを固定する (Issue #829)。
-// '[' で始まる値は JSON 配列として読む前提なので、壊れた JSON と非文字列要素は
-// 黙って文字列扱いにせずエラーにする。
+// 有効な JSON の非文字列要素・null 要素は黙って文字列扱いにせずエラーにする。
+// JSON として不正な値は CSS 属性セレクタとして文字列のまま扱う (Issue #1796)。
 func TestParseCLIArgsIgnoreNodesJSONArray(t *testing.T) {
 	t.Run("json_array_becomes_string_slice", func(t *testing.T) {
 		var stderr bytes.Buffer
@@ -356,8 +356,29 @@ func TestParseCLIArgsIgnoreNodesJSONArray(t *testing.T) {
 		}
 	})
 
+	t.Run("css_attribute_selector_stays_string", func(t *testing.T) {
+		var stderr bytes.Buffer
+		got, _, err := parseCLIArgs([]string{"--mode", "layout_tree", "--ignore-nodes", "[data-testid=ad]"}, io.Discard, &stderr)
+		if err != nil {
+			t.Fatalf("parseCLIArgs: %v", err)
+		}
+		if got["ignore_nodes"] != "[data-testid=ad]" {
+			t.Errorf("ignore_nodes=%v, want the CSS attribute selector string", got["ignore_nodes"])
+		}
+	})
+
+	t.Run("broken_json_stays_string", func(t *testing.T) {
+		var stderr bytes.Buffer
+		got, _, err := parseCLIArgs([]string{"--mode", "layout_tree", "--ignore-nodes", `["#ad"`}, io.Discard, &stderr)
+		if err != nil {
+			t.Fatalf("parseCLIArgs: %v", err)
+		}
+		if got["ignore_nodes"] != `["#ad"` {
+			t.Errorf("ignore_nodes=%v, want the raw string", got["ignore_nodes"])
+		}
+	})
+
 	for name, value := range map[string]string{
-		"broken_json":     `["#ad"`,
 		"non_string_item": `["#ad",1]`,
 		"null_item":       `["#ad",null]`,
 	} {
