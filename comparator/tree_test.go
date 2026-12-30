@@ -2928,3 +2928,69 @@ func TestLayoutTree_IgnoreRegionCoveringOnlyIgnoredNodes(t *testing.T) {
 		t.Errorf("Expected only the truly missing region to be unmatched, got %v", result.UnmatchedIgnoreRegions)
 	}
 }
+
+// TestCompareLayoutTrees_NodeCountLimit verifies that CompareLayoutTrees rejects
+// layouts with more than maxLayoutNodes nodes on either side before matching,
+// while layouts at or below the limit still compare normally.
+func TestCompareLayoutTrees_NodeCountLimit(t *testing.T) {
+	const tolerance = 0.15
+	const passRate = 98.0
+
+	makeFigma := func(n int) string {
+		nodes := make([]FigmaNode, n)
+		for i := range nodes {
+			nodes[i] = FigmaNode{ID: fmt.Sprintf("f%d", i), Name: fmt.Sprintf("F%d", i), X: 100, Y: 100, W: 10, H: 10}
+		}
+		b, err := json.Marshal(nodes)
+		if err != nil {
+			t.Fatalf("marshal figma nodes: %v", err)
+		}
+		return string(b)
+	}
+	makeWeb := func(n int) string {
+		nodes := make([]WebNode, n)
+		for i := range nodes {
+			nodes[i] = WebNode{Selector: fmt.Sprintf(".w%d", i), X: 100, Y: 100, W: 10, H: 10}
+		}
+		b, err := json.Marshal(nodes)
+		if err != nil {
+			t.Fatalf("marshal web nodes: %v", err)
+		}
+		return string(b)
+	}
+
+	okFigma := `[{"id":"1","name":"A","x":100,"y":100,"w":10,"h":10}]`
+	okWeb := `[{"selector":".a","x":100,"y":100,"w":10,"h":10}]`
+
+	t.Run("figma_over_limit", func(t *testing.T) {
+		_, err := CompareLayoutTrees(makeFigma(maxLayoutNodes+1), okWeb, tolerance, tolerance, passRate, nil, false, nil)
+		if err == nil {
+			t.Fatal("expected error for figma layout over node limit")
+		}
+		want := fmt.Sprintf("figma_layout has %d nodes; maximum is %d, split the capture or reduce the node list", maxLayoutNodes+1, maxLayoutNodes)
+		if err.Error() != want {
+			t.Errorf("unexpected error: got %q, want %q", err.Error(), want)
+		}
+	})
+
+	t.Run("web_over_limit", func(t *testing.T) {
+		_, err := CompareLayoutTrees(okFigma, makeWeb(maxLayoutNodes+1), tolerance, tolerance, passRate, nil, false, nil)
+		if err == nil {
+			t.Fatal("expected error for web layout over node limit")
+		}
+		want := fmt.Sprintf("web_layout has %d nodes; maximum is %d, split the capture or reduce the node list", maxLayoutNodes+1, maxLayoutNodes)
+		if err.Error() != want {
+			t.Errorf("unexpected error: got %q, want %q", err.Error(), want)
+		}
+	})
+
+	t.Run("within_limit", func(t *testing.T) {
+		result, err := CompareLayoutTrees(okFigma, okWeb, tolerance, tolerance, passRate, nil, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed within limit: %v", err)
+		}
+		if result.MatchedNodes != 1 {
+			t.Errorf("expected 1 matched node, got %d", result.MatchedNodes)
+		}
+	})
+}
