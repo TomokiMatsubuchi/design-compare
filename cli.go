@@ -654,7 +654,7 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 		case "include-aa":
 			toolArgs["include_aa"] = *includeAA
 		case "ignore-region":
-			val, err := ignoreListValue("--ignore-region", "semicolon-separated", ignoreRegion.val)
+			val, err := ignoreListValue("--ignore-region", "semicolon-separated", ignoreRegion.val, false)
 			if err != nil {
 				if ignoreListErr == nil {
 					ignoreListErr = err
@@ -671,7 +671,7 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 		case "viewport-height":
 			toolArgs["viewport_height"] = *viewportHeight
 		case "ignore-nodes":
-			val, err := ignoreListValue("--ignore-nodes", "comma-separated", ignoreNodes.val)
+			val, err := ignoreListValue("--ignore-nodes", "comma-separated", ignoreNodes.val, true)
 			if err != nil {
 				if ignoreListErr == nil {
 					ignoreListErr = err
@@ -783,13 +783,17 @@ func (o *onceString) Set(s string) error {
 }
 
 // ignoreListValue は --ignore-nodes / --ignore-region の値をツール引数向けに解釈する。
-// 区切り文字列はそのまま返し、'[' で始まる値は JSON 文字列配列として []string にする
-// （compare_design の ignore_nodes / ignore_region と同じ入力互換, Issue #829, #1409）。
-// '[' で始まる以上は JSON 配列として読めるべきなので、壊れた JSON・非文字列要素・
-// null 要素は黙って文字列扱いにせず、区切り文字形式を案内するエラーにする。
-func ignoreListValue(flagName, sepHint, raw string) (any, error) {
+// 区切り文字列はそのまま返し、'[' で始まる値は有効な JSON なら JSON 文字列配列として
+// []string にする（compare_design の ignore_nodes / ignore_region と同じ入力互換, Issue #829, #1409）。
+// allowCSSSelector が true のとき（--ignore-nodes）、JSON として不正な値は CSS の属性セレクタ
+// （例: [data-testid=ad]）としてそのまま返す (Issue #1796)。有効な JSON だが非文字列要素・
+// null 要素の場合は黙って文字列扱いにせず、区切り文字形式を案内するエラーにする。
+func ignoreListValue(flagName, sepHint, raw string, allowCSSSelector bool) (any, error) {
 	trimmed := strings.TrimSpace(raw)
 	if !strings.HasPrefix(trimmed, "[") {
+		return raw, nil
+	}
+	if allowCSSSelector && !json.Valid([]byte(trimmed)) {
 		return raw, nil
 	}
 	var ptrs []*string
