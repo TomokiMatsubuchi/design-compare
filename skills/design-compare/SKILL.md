@@ -129,6 +129,7 @@ Call the `compare_design` tool from **design-compare** using the appropriate mod
 *   **Mode: `strict` (Recommended for visual regression / detail verification)**
     *   Use when checking exact visual styles (color matches, border widths, exact layouts) using Pixelmatch.
     *   Parameters: `mode: "strict"`, `image_path_a: "/tmp/design-compare-<unique-suffix>/figma.png"`, `image_path_b: "/tmp/design-compare-<unique-suffix>/web.png"`
+    *   **Both images must have identical pixel dimensions (width and height) before comparison; otherwise it fails with `image size mismatch`.** First choice is to recapture both with the same viewport and DPR (e.g. match a Retina 2x Figma export with a DPR 2 screenshot). If you need to compare differently sized images as-is, switch to `perceptual`.
 
 ### Step 4: Verify Interaction States (Scroll & Button Interactions)
 Static rendering alone is not enough. You **MUST** also confirm that the UI/UX does not break (no layout collapse, overlap, clipping, or overflow) after user interactions such as scrolling and pressing buttons.
