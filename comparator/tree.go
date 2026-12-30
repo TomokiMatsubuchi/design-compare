@@ -1370,10 +1370,15 @@ func (m *ignoreMatcher) matches(value string) bool {
 // unmatched はどのノードにも一致しなかった ignore エントリを指定順で返す。
 // nodeValues はノード値の raw と clean を含み、完全一致エントリは raw のまま引く。
 // 末尾 '*' のプレフィックスエントリは、プレフィックスに一致するノードが
-// 1つも無い場合のみ報告する。
+// 1つも無い場合のみ報告する。同じ文字列の重複エントリは初出順に1回だけ返す。
 func (m *ignoreMatcher) unmatched(nodeValues map[string]bool) []string {
 	var out []string
+	seen := make(map[string]bool, len(m.list))
 	for _, item := range m.list {
+		if seen[item] {
+			continue
+		}
+		seen[item] = true
 		if strings.HasSuffix(item, "*") {
 			if !anyNodeValueHasPrefix(nodeValues, strings.TrimSuffix(item, "*")) {
 				out = append(out, item)

@@ -1097,6 +1097,43 @@ func TestLayoutTree_IgnoreNodesSymbolExact(t *testing.T) {
 	})
 }
 
+// TestLayoutTree_IgnoreNodesDuplicateUnmatched verifies that a duplicated
+// unmatched ignore_nodes entry is reported only once in unmatched_ignores,
+// while IgnoredCount / IgnoredNodes keep their existing behaviour (Issue #1745).
+func TestLayoutTree_IgnoreNodesDuplicateUnmatched(t *testing.T) {
+	const tolerance = 0.15
+	const passRate = 98.0
+
+	figmaJSON := `[{"id":"1","name":"header","x":0,"y":0,"w":1000,"h":100}]`
+	webJSON := `[
+		{"selector":"#header","x":0,"y":0,"w":1000,"h":100},
+		{"selector":".ad-banner","x":400,"y":400,"w":200,"h":80}
+	]`
+
+	t.Run("duplicate_unmatched_reported_once", func(t *testing.T) {
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{".zz", ".zz"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if len(result.UnmatchedIgnores) != 1 || result.UnmatchedIgnores[0] != ".zz" {
+			t.Errorf("Expected unmatched_ignores=[.zz], got %v", result.UnmatchedIgnores)
+		}
+	})
+
+	t.Run("duplicate_matched_not_unmatched", func(t *testing.T) {
+		result, err := CompareLayoutTrees(figmaJSON, webJSON, tolerance, tolerance, passRate, []string{"ad-*", "ad-*", ".ad-banner"}, false, nil)
+		if err != nil {
+			t.Fatalf("CompareLayoutTrees failed: %v", err)
+		}
+		if len(result.UnmatchedIgnores) != 0 {
+			t.Errorf("Expected no unmatched_ignores, got %v", result.UnmatchedIgnores)
+		}
+		if result.IgnoredCount != 1 {
+			t.Errorf("Expected IgnoredCount=1, got %d", result.IgnoredCount)
+		}
+	})
+}
+
 // TestLayoutTree_IgnoredParentKeepsRelativeCoords verifies that excluding a
 // parent via ignore_nodes still lets children use that parent's geometry for
 // relative comparison. Absolute px would mismatch because the Web tree is
