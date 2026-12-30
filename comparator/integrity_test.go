@@ -653,6 +653,18 @@ func TestCheckLayoutIntegrity(t *testing.T) {
 		}
 	})
 
+	// 同じ未一致エントリを重複して書いても unmatched_ignores は1件だけ返す (Issue #1745)。
+	t.Run("ignore_nodes_duplicate_unmatched", func(t *testing.T) {
+		web := `[{"selector":".a","x":0,"y":0,"w":10,"h":10}]`
+		res, err := CheckLayoutIntegrity(web, 768, 1024, []string{".zz", ".zz"}, nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.UnmatchedIgnores) != 1 || res.UnmatchedIgnores[0] != ".zz" {
+			t.Fatalf("unmatched=%v, want [.zz]", res.UnmatchedIgnores)
+		}
+	})
+
 	// '.*' / '#*' は clean 側が空になるため raw 側だけで判定し、全ノード除外にしない。
 	// '*' 単独は全ノード除外のまま (Issue #1110)。
 	t.Run("ignore_nodes_symbol_star_not_all", func(t *testing.T) {
