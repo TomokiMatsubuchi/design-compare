@@ -61,6 +61,17 @@ func newDesignCompareMCPServer() *server.MCPServer {
 	return s
 }
 
+// stringOrArraySchema は string と配列 (items の type は itemType) の
+// どちらも受け付けるプロパティを宣言する PropertyOption を返す。
+func stringOrArraySchema(itemType string) mcp.PropertyOption {
+	return func(schema map[string]any) {
+		schema["anyOf"] = []map[string]any{
+			{"type": "string"},
+			{"type": "array", "items": map[string]any{"type": itemType}},
+		}
+	}
+}
+
 // newCompareDesignTool は compare_design のツール定義を返す。
 // ローカル入力を読んで比較結果 JSON を返す読み取り専用ツールのため、
 // mcp-go のデフォルト（destructive=true 等）ではなく read-only 系ヒントを明示する。
@@ -94,10 +105,12 @@ func newCompareDesignTool() mcp.Tool {
 		mcp.WithString("image_b_base64",
 			mcp.Description("Base64-encoded target image B (for 'perceptual' and 'strict' modes; mutually exclusive with image_path_b). Supported formats: PNG / JPEG / GIF / WebP (still images; animated WebP is not supported). Also accepts a data URI form ('data:<mime>;base64,...'), as returned by screenshot tools or this tool's diff_image; the prefix is stripped before decoding. ASCII whitespace (newlines, spaces, tabs) in the base64 payload is ignored so MIME-wrapped copies decode. Standard base64 alphabet only; padding ('=') may be omitted. Each side must be at most 8192px; larger images are rejected without resizing"),
 		),
-		mcp.WithString("figma_layout",
+		mcp.WithAny("figma_layout",
+			stringOrArraySchema("object"),
 			mcp.Description("JSON string representing Figma node list metadata (required for 'layout_tree' mode unless figma_layout_path is given; mutually exclusive with figma_layout_path). In layout_tree, a native JSON array is also accepted and marshaled to the same string form. A single JSON object is not accepted; wrap the nodes in [...]. The layout JSON must be at most 32 MiB (33554432 bytes); larger input is rejected. e.g. [{\"id\":\"1\",\"name\":\"card\",\"x\":0,\"y\":0,\"w\":400,\"h\":300},{\"id\":\"2\",\"name\":\"button\",\"x\":100,\"y\":100,\"w\":200,\"h\":50,\"parent\":\"1\"}]"),
 		),
-		mcp.WithString("web_layout",
+		mcp.WithAny("web_layout",
+			stringOrArraySchema("object"),
 			mcp.Description("JSON string representing Web DOM node list layout (required for 'layout_tree' and 'layout_integrity' modes unless web_layout_path is given; mutually exclusive with web_layout_path). In layout_tree and layout_integrity, a native JSON array is also accepted and marshaled to the same string form. A single JSON object is not accepted; wrap the nodes in [...]. The layout JSON must be at most 32 MiB (33554432 bytes); larger input is rejected. e.g. [{\"selector\":\"#card\",\"x\":0,\"y\":0,\"w\":400,\"h\":300},{\"selector\":\"#card button.primary\",\"x\":100,\"y\":100,\"w\":200,\"h\":50,\"parent\":\"#card\"}]"),
 		),
 		mcp.WithString("figma_layout_path",
@@ -116,10 +129,12 @@ func newCompareDesignTool() mcp.Tool {
 		mcp.WithNumber("viewport_height",
 			mcp.Description("CSS pixel viewport height for 'layout_integrity' only (default 1024, iPad portrait); passing it in another mode is rejected as an unsupported parameter. Must be greater than 0. Combined with viewport_preset, an explicit value overrides the preset height"),
 		),
-		mcp.WithString("ignore_nodes",
+		mcp.WithAny("ignore_nodes",
+			stringOrArraySchema("string"),
 			mcp.Description("Comma-separated list of Figma Node IDs, Figma Node Names, or Web Selectors to ignore (for 'layout_tree' and 'layout_integrity' modes). A JSON array of strings (e.g. [\"#ad-banner\",\".cookie\"]) is also accepted and joined the same way; non-string, non-array values are rejected. In 'layout_integrity' only Web selectors apply. An entry ending with '*' matches by prefix (e.g. '.ad-*' matches '.ad-banner', 'Icon/*' matches 'Icon/Home'), so naming-convention groups can be excluded without enumerating every element; a prefix entry that matches no node is reported in 'unmatched_ignores'. Exact entries starting with '.' or '#' distinguish selector kinds ('#card' matches only '#card', not 'card' or '.card'); entries without a marker (e.g. 'card' or a Figma node name) also match nodes named '.card' or '#card'. Entries ending with '*' are also matched with the leading '.' or '#' removed, so '.ad-*' also matches '#ad-top' and 'ad-top' ('.*' and '#*' keep the marker); check 'ignored_nodes' / 'ignored_count' for over-exclusion, which 'unmatched_ignores' does not report."),
 		),
-		mcp.WithString("ignore_region",
+		mcp.WithAny("ignore_region",
+			stringOrArraySchema("string"),
 			mcp.Description("Semicolon-separated rectangular regions to ignore, each region formatted as 'x,y,w,h' in pixels (e.g. '10,20,100,50;200,300,80,60'). A JSON array of region strings (e.g. [\"10,20,100,50\",\"200,300,80,60\"]) is also accepted; non-string, non-array values are rejected. In 'perceptual' and 'strict' modes, x,y must be >= 0 and w,h > 0; both images are masked with white in these regions before comparison; the number of parsed regions is always reported as 'ignored_regions' (empty segments are skipped). Regions that do not intersect the image at all mask nothing and are reported in the 'out_of_bounds_regions' response field so coordinate mistakes are noticeable. Regions that intersect the image but extend beyond it are clipped (masking less than intended) and reported in 'partially_out_of_bounds_regions'. When the two images differ in size in 'perceptual' mode, the same x,y,w,h is applied in absolute pixels of each image (a note is added to 'details', and 'warnings' notes that the same region may mask different areas). In 'layout_tree' and 'layout_integrity' modes, negative x/y are allowed (viewport overflow left of origin, Figma canvas offset) while w,h must still be > 0; nodes whose bounding-box center lies inside a region are excluded (from both sides in layout_tree; Web nodes in layout_integrity) and counted in 'ignored_count'; regions that contain no node center exclude nothing and are reported in 'unmatched_ignore_regions'. In layout_tree the same region coordinates are applied to both Figma and Web (align coordinates when the Figma canvas is offset). Useful to exclude dynamic content (dates, ads, banners) that always differs."),
 		),
 		mcp.WithBoolean("count_extra_web",

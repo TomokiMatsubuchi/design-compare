@@ -9414,6 +9414,71 @@ func TestModeParamSupportMatchesToolSchema(t *testing.T) {
 	}
 }
 
+// TestCompareDesignToolSchemaAllowsArrays は Issue #1819: figma_layout /
+// web_layout / ignore_nodes / ignore_region が string 単一型ではなく
+// string または配列の anyOf として宣言されることを確認する。
+func TestCompareDesignToolSchemaAllowsArrays(t *testing.T) {
+	b, err := json.Marshal(newCompareDesignTool())
+	if err != nil {
+		t.Fatalf("marshal tool: %v", err)
+	}
+	var tool struct {
+		InputSchema struct {
+			Properties map[string]map[string]any `json:"properties"`
+		} `json:"inputSchema"`
+	}
+	if err := json.Unmarshal(b, &tool); err != nil {
+		t.Fatalf("unmarshal tool: %v", err)
+	}
+
+	cases := map[string]string{
+		"figma_layout":  "object",
+		"web_layout":    "object",
+		"ignore_nodes":  "string",
+		"ignore_region": "string",
+	}
+	for name, itemType := range cases {
+		schema, ok := tool.InputSchema.Properties[name]
+		if !ok {
+			t.Errorf("InputSchema.Properties missing %q", name)
+			continue
+		}
+		if got, exists := schema["type"]; exists {
+			t.Errorf("InputSchema.Properties[%q][\"type\"] = %v, want no single type", name, got)
+		}
+		raw, ok := schema["anyOf"].([]any)
+		if !ok {
+			t.Errorf("InputSchema.Properties[%q][\"anyOf\"] has type %T, want array", name, schema["anyOf"])
+			continue
+		}
+		var sawString, sawArray bool
+		for _, branchRaw := range raw {
+			branch, ok := branchRaw.(map[string]any)
+			if !ok {
+				t.Errorf("InputSchema.Properties[%q] anyOf branch has type %T, want object", name, branchRaw)
+				continue
+			}
+			switch branch["type"] {
+			case "string":
+				sawString = true
+			case "array":
+				items, ok := branch["items"].(map[string]any)
+				if !ok {
+					t.Errorf("InputSchema.Properties[%q] array branch items has type %T, want object", name, branch["items"])
+					continue
+				}
+				if got := items["type"]; got != itemType {
+					t.Errorf("InputSchema.Properties[%q] array items type = %v, want %q", name, got, itemType)
+				}
+				sawArray = true
+			}
+		}
+		if !sawString || !sawArray {
+			t.Errorf("InputSchema.Properties[%q] anyOf = %v, want string and array branches", name, raw)
+		}
+	}
+}
+
 // TestPiExtensionSchemaMatchesToolSchema は Pi 拡張スキーマ
 // (extensions/design-compare/index.ts) の parameters: Type.Object({...}) と
 // newCompareDesignTool の InputSchema.Properties のキー集合が一致することを
