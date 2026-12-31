@@ -192,13 +192,13 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
       threshold: Type.Optional(
         Type.Number({
           description:
-            "layout_tree tolerance 0.0-1.0 (default 0.15); strict color tolerance 0.0-1.0 (default 0.1); legacy perceptual minimum 1.0-100.0. For 'perceptual', this is a backward-compatibility alias of 'min_match' (default 98.0) when 'min_match' is omitted; specifying both 'threshold' and 'min_match' in perceptual mode is an error; prefer 'min_match'",
+            "Sensitivity threshold. For 'strict' mode, color diff tolerance (0.0 to 1.0, default 0.1). For 'layout_tree', BoundingBox tolerance (0.0 to 1.0, default 0.15). For backward compatibility, 'perceptual' mode also accepts this as a minimum match percentage (1.0 to 100.0, default 98.0) when 'min_match' is omitted; specifying both in perceptual mode is an error. Prefer 'min_match' to avoid confusion with the 0.0–1.0 tolerance scale.",
         }),
       ),
       min_match: Type.Optional(
         Type.Number({
           description:
-            "Minimum match percentage (0.0 to 100.0) required to pass. For 'perceptual': default 98.0, mutually exclusive with 'threshold' (specifying both is an error). For 'strict': optional with no default; when omitted, strict mode judges only by 'max_diff_pixels', and when specified the match rate must be at least this value. 'max_diff_pixels' still applies in 'strict' and defaults to 0, so unless you also set 'max_diff_pixels', any differing pixel causes mismatch regardless of 'min_match'"
+            "Minimum match percentage (0.0 to 100.0) required to pass. For 'perceptual' mode: default 98.0; use this instead of 'threshold' (mutually exclusive with 'threshold' in perceptual mode), since 'threshold' uses a 0.0–1.0 scale in other modes. For 'strict' mode: optional with no default; when omitted, strict mode judges only by 'max_diff_pixels', and when specified the match rate must be at least this value (combinable with 'max_diff_pixels'; exceeding either causes mismatch)."
         }),
       ),
       pass_rate: Type.Optional(
@@ -225,7 +225,8 @@ export default async function designCompareExtension(pi: ExtensionAPI) {
       ),
       generate_diff: Type.Optional(
         Type.Boolean({
-          description: "Whether perceptual/strict return a base64 PNG data URI in diff_image; default true",
+          description:
+            "Whether to generate a diff image (default true). When false, no diff image is produced and 'diff_image' is empty for 'perceptual' and 'strict' modes. In 'strict' mode, 'diff_regions' is still returned from an in-memory diff mask without PNG/base64 encoding. Useful to avoid large base64 payloads in responses while keeping machine-readable mismatch locations.",
         }),
       ),
       diff_on_mismatch: Type.Optional(

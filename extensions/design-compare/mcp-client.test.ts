@@ -241,7 +241,7 @@ test("index.ts min_match/threshold/max_diff_pixels state the strict default-0 tr
 
   // Slice each parameter only up to the next parameter declaration so a
   // neighbouring description cannot satisfy another parameter's assertion.
-  const ordered = ["threshold", "min_match", "pass_rate", "absolute_tolerance_px", "max_diff_pixels", "include_aa"];
+  const ordered = ["threshold", "min_match", "pass_rate", "absolute_tolerance_px", "max_diff_pixels", "include_aa", "generate_diff", "diff_on_mismatch"];
   const sliceFor = (name: string): string => {
     const marker = `${name}: Type.Optional(`;
     const start = source.indexOf(marker);
@@ -254,17 +254,22 @@ test("index.ts min_match/threshold/max_diff_pixels state the strict default-0 tr
 
   const wants: Record<string, string[]> = {
     threshold: [
-      "backward-compatibility alias of 'min_match' (default 98.0)",
-      "specifying both 'threshold' and 'min_match' in perceptual mode is an error",
+      "Sensitivity threshold. For 'strict' mode, color diff tolerance (0.0 to 1.0, default 0.1).",
+      "For backward compatibility, 'perceptual' mode also accepts this as a minimum match percentage (1.0 to 100.0, default 98.0) when 'min_match' is omitted; specifying both in perceptual mode is an error.",
+      "Prefer 'min_match' to avoid confusion with the 0.0–1.0 tolerance scale.",
     ],
     min_match: [
-      "For 'perceptual': default 98.0, mutually exclusive with 'threshold' (specifying both is an error)",
-      "For 'strict': optional with no default",
-      "any differing pixel causes mismatch regardless of 'min_match'",
+      "For 'perceptual' mode: default 98.0; use this instead of 'threshold' (mutually exclusive with 'threshold' in perceptual mode)",
+      "For 'strict' mode: optional with no default; when omitted, strict mode judges only by 'max_diff_pixels'",
+      "combinable with 'max_diff_pixels'; exceeding either causes mismatch",
     ],
     max_diff_pixels: [
       "default 0 (any differing pixel causes mismatch)",
       "exceeding either limit causes mismatch",
+    ],
+    generate_diff: [
+      "When false, no diff image is produced and 'diff_image' is empty for 'perceptual' and 'strict' modes.",
+      "In 'strict' mode, 'diff_regions' is still returned from an in-memory diff mask without PNG/base64 encoding.",
     ],
   };
   for (const [name, phrases] of Object.entries(wants)) {
