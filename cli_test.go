@@ -1281,6 +1281,81 @@ func TestVersionMatchesPackageJSON(t *testing.T) {
 	}
 }
 
+// TestVersionMatchesManifests は package.json 以外の版番号を持つファイル
+// (plugin.yaml / プラグイン・マーケットプレイス manifest) が package.json と
+// 一致することを固定する。marketplace 最上位の version は形式の版なので対象外。
+func TestVersionMatchesManifests(t *testing.T) {
+	data, err := os.ReadFile("package.json")
+	if err != nil {
+		t.Fatalf("read package.json: %v", err)
+	}
+	var pkg struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(data, &pkg); err != nil {
+		t.Fatalf("parse package.json: %v", err)
+	}
+
+	check := func(file, got string) {
+		t.Helper()
+		if got != pkg.Version {
+			t.Errorf("%s version=%q, want package.json version %q", file, got, pkg.Version)
+		}
+	}
+
+	yamlData, err := os.ReadFile("plugin.yaml")
+	if err != nil {
+		t.Fatalf("read plugin.yaml: %v", err)
+	}
+	yamlVersion := ""
+	for _, line := range strings.Split(string(yamlData), "\n") {
+		if strings.HasPrefix(line, "version:") {
+			yamlVersion = strings.TrimSpace(strings.TrimPrefix(line, "version:"))
+			break
+		}
+	}
+	if yamlVersion == "" {
+		t.Error("plugin.yaml has no version: line")
+	}
+	check("plugin.yaml", yamlVersion)
+
+	var plugin struct {
+		Version string `json:"version"`
+	}
+	data, err = os.ReadFile(".codex-plugin/plugin.json")
+	if err != nil {
+		t.Fatalf("read .codex-plugin/plugin.json: %v", err)
+	}
+	if err := json.Unmarshal(data, &plugin); err != nil {
+		t.Fatalf("parse .codex-plugin/plugin.json: %v", err)
+	}
+	check(".codex-plugin/plugin.json", plugin.Version)
+
+	for _, file := range []string{
+		".claude-plugin/marketplace.json",
+		".codex-plugin/marketplace.json",
+		".agents/plugins/marketplace.json",
+	} {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatalf("read %s: %v", file, err)
+		}
+		var marketplace struct {
+			Plugins []struct {
+				Version string `json:"version"`
+			} `json:"plugins"`
+		}
+		if err := json.Unmarshal(data, &marketplace); err != nil {
+			t.Fatalf("parse %s: %v", file, err)
+		}
+		if len(marketplace.Plugins) == 0 {
+			t.Errorf("%s has no plugins", file)
+			continue
+		}
+		check(file, marketplace.Plugins[0].Version)
+	}
+}
+
 func TestRunCLIUnknownFlagOnce(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := runCLIWithIO([]string{"--bogus"}, strings.NewReader(""), &stdout, &stderr)
