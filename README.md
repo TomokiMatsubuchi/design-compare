@@ -98,7 +98,7 @@ image A / B のいずれかが一様と検出された場合、status / match_ra
 
 `number` / `boolean` も変換不能な値は同様にエラーで、それぞれ `argument 'X' must be a number`（`max_details` は整数のみなので `argument 'X' must be an integer`）、`argument 'X' must be a boolean` を返します。boolean が真偽値として受け付ける数値は `0` / `1` のみで、`0.5` や `2` などそれ以外の数値は「非ゼロなら true」とは扱わず、同じ `argument 'X' must be a boolean` エラーになります。
 
-Go サーバーのツールの JSON Schema では `figma_layout` / `web_layout` / `ignore_nodes` / `ignore_region` をいずれも string 型として宣言しているため、MCP 直結で引数をスキーマ検証するクライアントでは配列が拒否される場合があります。その場合は文字列で渡してください（`ignore_nodes` はカンマ区切り、`ignore_region` はセミコロン区切り、レイアウトは JSON 配列文字列）。Pi 拡張のツールスキーマは同じ 4 パラメータを string または配列として宣言しているため、Pi 経由では配列をそのまま渡せます。サーバー側のハンドラは上記のとおり JSON 配列も受け付けますが、単一オブジェクトは拒否します。
+Go サーバーのツールの JSON Schema でも `figma_layout` / `web_layout` / `ignore_nodes` / `ignore_region` を `anyOf: [{type: string}, {type: array, items: ...}]` として宣言しているため、`items` は `figma_layout` / `web_layout` が object、`ignore_nodes` / `ignore_region` が string です。Pi 拡張のツールスキーマも同じ 4 パラメータを string または配列として宣言しています。サーバー側のハンドラは上記のとおり JSON 配列も受け付けますが、単一オブジェクトは拒否します。
 
 ### 入力データ
 
