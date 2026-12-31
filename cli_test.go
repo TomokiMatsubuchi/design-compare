@@ -36,7 +36,7 @@ func TestParseCLIArgsMapsFlags(t *testing.T) {
 		"--max-diff-pixels", "3",
 		"--include-aa",
 		"--ignore-region", "0,0,1,1",
-		"--generate-diff=false",
+		"--generate-diff=true",
 		"--diff-image-out", "out.png",
 		"--fail-on-warnings",
 		"--diff-image-content",
@@ -80,7 +80,7 @@ func TestParseCLIArgsMapsFlags(t *testing.T) {
 	if got["ignore_region"] != "0,0,1,1" {
 		t.Errorf("ignore_region=%v", got["ignore_region"])
 	}
-	if got["generate_diff"] != false {
+	if got["generate_diff"] != true {
 		t.Errorf("generate_diff=%v", got["generate_diff"])
 	}
 	if got["diff_image_content"] != true {
@@ -600,6 +600,38 @@ func TestParseCLIArgsRequiresMode(t *testing.T) {
 	usage := stderr.String()
 	if !strings.Contains(usage, "Usage:") {
 		t.Errorf("missing --mode should print Usage to stderr, got %q", usage)
+	}
+}
+
+func TestParseCLIArgsRejectsDiffImageOutWithGenerateDiffFalse(t *testing.T) {
+	var stderr bytes.Buffer
+	_, _, err := parseCLIArgs([]string{
+		"--mode", "strict",
+		"--image-a", "a.png",
+		"--image-b", "b.png",
+		"--generate-diff=false",
+		"--diff-image-out", "out.png",
+	}, io.Discard, &stderr)
+	if err == nil {
+		t.Fatal("expected error for --diff-image-out with --generate-diff=false")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "--diff-image-out requires a diff image, but --generate-diff=false disables it") {
+		t.Errorf("error should explain the conflict, got %q", msg)
+	}
+	if !strings.Contains(msg, "--diff-on-mismatch") {
+		t.Errorf("error should suggest --diff-on-mismatch, got %q", msg)
+	}
+
+	// diff_on_mismatch=true は success 時に diff_image が空になるだけなので許容する。
+	if _, _, err := parseCLIArgs([]string{
+		"--mode", "strict",
+		"--image-a", "a.png",
+		"--image-b", "b.png",
+		"--diff-on-mismatch",
+		"--diff-image-out", "out.png",
+	}, io.Discard, &stderr); err != nil {
+		t.Fatalf("--diff-on-mismatch with --diff-image-out must succeed: %v", err)
 	}
 }
 
@@ -1527,7 +1559,7 @@ func TestRunCLIDiffImageOut(t *testing.T) {
 		t.Fatalf("diff file missing PNG signature: %x", data[:min(8, len(data))])
 	}
 
-	// generate-diff=false: skip write, note on stderr, keep mismatch exit.
+	// generate-diff=false との併用は書き出す差分が無いため exit 1 (Issue #1774)。
 	stdout.Reset()
 	stderr.Reset()
 	skipPath := filepath.Join(tmp, "skip.png")
@@ -1538,14 +1570,17 @@ func TestRunCLIDiffImageOut(t *testing.T) {
 		"--generate-diff=false",
 		"--diff-image-out", skipPath,
 	}, strings.NewReader(""), &stdout, &stderr)
-	if code != exitMismatch {
-		t.Fatalf("empty diff exit=%d stderr=%s", code, stderr.String())
+	if code != exitError {
+		t.Fatalf("generate-diff=false exit=%d stderr=%s", code, stderr.String())
 	}
 	if _, err := os.Stat(skipPath); !os.IsNotExist(err) {
-		t.Fatalf("empty diff_image must not create %s (err=%v)", skipPath, err)
+		t.Fatalf("conflicting flags must not create %s (err=%v)", skipPath, err)
 	}
-	if !strings.Contains(stderr.String(), "diff_image is empty") {
-		t.Errorf("stderr should note empty diff_image, got %q", stderr.String())
+	if !strings.Contains(stderr.String(), "--diff-image-out requires a diff image, but --generate-diff=false disables it") {
+		t.Errorf("stderr should explain the conflict, got %q", stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout must be empty on conflicting flags, got %q", stdout.String())
 	}
 
 	// layout_tree は diff_image を生成しないため、指定時は exit 1 (Issue #1621)。
@@ -1633,21 +1668,24 @@ func TestRunCLIDiffOut(t *testing.T) {
 		t.Errorf("diff file perm=%o, want 0600", info.Mode().Perm())
 	}
 
-	// --generate-diff=false ではファイルを作らず stderr に注記する。
+	// --diff-out でも --generate-diff=false との併用は exit 1 (Issue #1774)。
 	stdout.Reset()
 	stderr.Reset()
 	skipPath := filepath.Join(tmp, "skip.png")
 	code = runCLIWithIO([]string{
 		"--mode", "strict", "--image-a", pathA, "--image-b", pathB, "--generate-diff=false", "--diff-out", skipPath,
 	}, strings.NewReader(""), &stdout, &stderr)
-	if code != exitMismatch {
-		t.Fatalf("empty diff exit=%d stderr=%s", code, stderr.String())
+	if code != exitError {
+		t.Fatalf("generate-diff=false exit=%d stderr=%s", code, stderr.String())
 	}
 	if _, err := os.Stat(skipPath); !os.IsNotExist(err) {
-		t.Fatalf("empty diff_image must not create %s (err=%v)", skipPath, err)
+		t.Fatalf("conflicting flags must not create %s (err=%v)", skipPath, err)
 	}
-	if !strings.Contains(stderr.String(), "diff_image is empty") {
-		t.Errorf("stderr should note empty diff_image, got %q", stderr.String())
+	if !strings.Contains(stderr.String(), "--diff-image-out requires a diff image, but --generate-diff=false disables it") {
+		t.Errorf("stderr should explain the conflict, got %q", stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout must be empty on conflicting flags, got %q", stdout.String())
 	}
 
 	// 両フラグに異なるパスを渡すと exit 1 で stdout は空。

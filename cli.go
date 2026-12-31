@@ -742,6 +742,12 @@ func parseCLIArgs(args []string, stdout, stderr io.Writer) (map[string]any, cliO
 	if m, _ := toolArgs["mode"].(string); m == "" {
 		return nil, opts, reportUsageError(fmt.Errorf("--mode is empty (valid modes: layout_tree, perceptual, strict, layout_integrity); see --help"))
 	}
+	// --generate-diff=false は diff_image を生成しないため、--diff-image-out と
+	// 併用すると書き出すものが無いまま成功終了してしまう。矛盾を指定時に弾く
+	// (diff_on_mismatch=true で success になり diff_image が空になるのは既存どおり)。
+	if gd, ok := toolArgs["generate_diff"].(bool); ok && !gd && opts.DiffImageOut != "" {
+		return nil, opts, reportUsageError(fmt.Errorf("--diff-image-out requires a diff image, but --generate-diff=false disables it; drop --generate-diff=false (or use --diff-on-mismatch to skip the diff only when the comparison succeeds)"))
+	}
 	// インライン JSON 用フラグへのファイルパス誤指定は、後段だと原因の分からない
 	// JSON パースエラーになるため、ここで正しいフラグを案内する (Issue #1441)。
 	// "-" は resolveStdinFlags が stdin として扱うので対象外。
