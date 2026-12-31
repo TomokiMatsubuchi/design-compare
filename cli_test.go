@@ -550,6 +550,21 @@ func TestParseCLIArgsHelp(t *testing.T) {
 	if !strings.Contains(help, "Exit codes: 0 = success, 2 = mismatch, 1 = error") {
 		t.Errorf("help output missing exit codes line: %q", help)
 	}
+	for _, want := range []string{
+		"0.0-1.0 for layout_tree (default 0.15)",
+		"alias of --min-match for perceptual (default 98.0)",
+		"see README.md §4",
+		"default 98.0 for perceptual, none for strict",
+		"pass_rate; default 98.0",
+		"default 0 = any differing pixel is a mismatch",
+	} {
+		if !strings.Contains(help, want) {
+			t.Errorf("help output missing %q: %q", want, help)
+		}
+	}
+	if strings.Contains(help, "compare_design") {
+		t.Errorf("help must not point CLI users at MCP tool compare_design: %q", help)
+	}
 	if n := strings.Count(help, "(default true)"); n != 1 || strings.Contains(help, "(default true) (default true)") {
 		t.Errorf("(default true) should appear once per flag help, got %q", help)
 	}
