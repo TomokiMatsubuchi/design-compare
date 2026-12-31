@@ -8580,6 +8580,62 @@ func TestTypedArgHelpers(t *testing.T) {
 	})
 }
 
+// Issue #1768: ignore_nodes が指定されているのに有効エントリが 0 件のときは
+// 黙って無視せず "<modeLabel> mode input error: ignore_nodes contained no valid entries"
+// を返す。未指定・null は従来どおり成功する。
+func TestIgnoreNodesEmptyEntries(t *testing.T) {
+	figmaLayout := `[{"id":"1","name":"card","x":0,"y":0,"w":100,"h":50}]`
+	webLayout := `[{"selector":"#card","x":0,"y":0,"w":100,"h":50}]`
+
+	for _, tc := range []struct {
+		mode      string
+		modeLabel string
+		baseArgs  map[string]any
+	}{
+		{"layout_tree", "Layout tree", map[string]any{"figma_layout": figmaLayout, "web_layout": webLayout}},
+		{"layout_integrity", "Layout integrity", map[string]any{"web_layout": webLayout}},
+	} {
+		t.Run(tc.mode+"/empty entries are input error", func(t *testing.T) {
+			for _, val := range []any{" ", ",", ""} {
+				args := map[string]any{"mode": tc.mode, "ignore_nodes": val}
+				for k, v := range tc.baseArgs {
+					args[k] = v
+				}
+				res, err := compareDesignHandler(context.Background(), reqWithArgs(args))
+				if err != nil {
+					t.Fatalf("ignore_nodes=%q: handler failed: %v", val, err)
+				}
+				if !res.IsError {
+					t.Fatalf("ignore_nodes=%q: expected IsError, got %v", val, res.Content[0].(mcp.TextContent).Text)
+				}
+				want := tc.modeLabel + " mode input error: ignore_nodes contained no valid entries"
+				if got := res.Content[0].(mcp.TextContent).Text; got != want {
+					t.Errorf("ignore_nodes=%q: got %q, want %q", val, got, want)
+				}
+			}
+		})
+
+		t.Run(tc.mode+"/unspecified still succeeds", func(t *testing.T) {
+			for _, withNull := range []bool{false, true} {
+				args := map[string]any{"mode": tc.mode}
+				for k, v := range tc.baseArgs {
+					args[k] = v
+				}
+				if withNull {
+					args["ignore_nodes"] = nil
+				}
+				res, err := compareDesignHandler(context.Background(), reqWithArgs(args))
+				if err != nil {
+					t.Fatalf("withNull=%v: handler failed: %v", withNull, err)
+				}
+				if res.IsError {
+					t.Fatalf("withNull=%v: expected success without ignore_nodes, got %v", withNull, res.Content[0].(mcp.TextContent).Text)
+				}
+			}
+		})
+	}
+}
+
 // TestIgnoreNodesArrayAndTypedErrors は Issue #420 / #487: ignore_nodes / ignore_region の
 // JSON 配列受け付けと、非文字列・非文字列配列が明示エラーになることを検証する。
 func TestIgnoreNodesArrayAndTypedErrors(t *testing.T) {

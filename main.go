@@ -886,6 +886,22 @@ func ignoreNodesArg(request mcp.CallToolRequest) ([]string, error) {
 	return stringListArg(request, "ignore_nodes", ",")
 }
 
+// parseIgnoreNodesArg は各モード共通の ignore_nodes 読み取りとエラー整形を行う。
+// ignoreNodesArg の型エラーは従来どおり接頭辞なしで返し、キーが指定されている
+// のに有効エントリが 0 件のときだけ "<modeLabel> mode input error: <err>" とする
+// (Issue #1768: 除外が効いていない判定結果を黙って返さない)。
+func parseIgnoreNodesArg(request mcp.CallToolRequest, modeLabel string) ([]string, error) {
+	ignoreList, err := ignoreNodesArg(request)
+	if err != nil {
+		return nil, err
+	}
+	val, present := request.GetArguments()["ignore_nodes"]
+	if present && val != nil && len(ignoreList) == 0 {
+		return nil, fmt.Errorf("%s mode input error: ignore_nodes contained no valid entries", modeLabel)
+	}
+	return ignoreList, nil
+}
+
 // ignoreRegionArg は ignore_region を parseIgnoreRegions 向け文字列にする。
 // セミコロン区切り文字列、または各要素が 'x,y,w,h' の文字列配列を受け付ける。
 // 文字列はそのまま返し、";;" 等の空セグメントだけの不正入力は後段で拒否する。
@@ -1013,7 +1029,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			}
 		}
 
-		ignoreList, err := ignoreNodesArg(request)
+		ignoreList, err := parseIgnoreNodesArg(request, "Layout tree")
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
@@ -1549,7 +1565,7 @@ func compareDesignHandler(ctx context.Context, request mcp.CallToolRequest) (*mc
 			}
 		}
 
-		ignoreList, err := ignoreNodesArg(request)
+		ignoreList, err := parseIgnoreNodesArg(request, "Layout integrity")
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
